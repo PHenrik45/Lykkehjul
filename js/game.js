@@ -1,0 +1,806 @@
+(function () {
+  'use strict';
+
+  // ---------- Konstanter ----------
+  const LETTERS = 'ABCDEFGHIJKLMNOPQRSTUVWXYZÆØÅ';
+  const VOWELS = 'AEIOUYÆØÅ';
+  const CONSONANTS = [...LETTERS].filter((l) => !VOWELS.includes(l)).join('');
+  const FREQ = 'ERNTDAISLGOKMVFUBPHÅØJYÆCWZXQ'; // dansk bogstavhyppighed
+  const VOWEL_PRICE = 250;
+  const SOLVE_BONUS = 500;
+  const SOLO_MISTAKES = 5;
+  const LEVELS = ['Let', 'Mellem', 'Svær'];
+  const CPU_NAMES = ['Birthe', 'Kaj'];
+  const COLORS = ['#ff4d6d', '#ffc23c', '#2ec4b6'];
+  const ROWS = [
+    { start: 1, len: 12 },
+    { start: 0, len: 14 },
+    { start: 0, len: 14 },
+    { start: 1, len: 12 },
+  ];
+  const KEY_ROWS = ['QWERTYUIOPÅ', 'ASDFGHJKLÆØ', 'ZXCVBNM'];
+
+  const SEGMENTS = [
+    1000, 400, 600, 300, 'F', 700, 450, 350, 800, 'M', 300, 400,
+    550, 800, 500, 300, 900, 'F', 500, 650, 300, 700, 450, 600,
+  ].map((v) => {
+    if (v === 'F') return { type: 'bankrupt', label: 'FALLIT' };
+    if (v === 'M') return { type: 'lose', label: 'MIST TUR' };
+    return { type: 'value', value: v, label: String(v) };
+  });
+
+  // ---------- Hjælpere ----------
+  const $ = (s) => document.querySelector(s);
+  const delay = (ms) => new Promise((r) => setTimeout(r, ms));
+  const kr = (n) => `${n.toLocaleString('da-DK')} kr`;
+  const rand = (arr) => arr[Math.floor(Math.random() * arr.length)];
+  const isLetter = (ch) => LETTERS.includes(ch);
+  const byFreq = (arr) => [...arr].sort((a, b) => FREQ.indexOf(a) - FREQ.indexOf(b));
+
+  // ---------- Indstillinger ----------
+  const DEFAULTS = { name: 'Dig', mode: 'cpu', levels: [0, 1], rounds: 4, animate: true, sound: true };
+  function loadSettings() {
+    try {
+      const s = JSON.parse(localStorage.getItem('ordhjulet-settings') || 'null');
+      return Object.assign({}, DEFAULTS, s || {});
+    } catch (e) { return Object.assign({}, DEFAULTS); }
+  }
+  function saveSettings() {
+    try { localStorage.setItem('ordhjulet-settings', JSON.stringify(settings)); } catch (e) { /* ignorer */ }
+  }
+  const settings = loadSettings();
+  Sound.enabled = settings.sound;
+
+  // ---------- Tavle-layout ----------
+  function wrap(words, caps) {
+    const lines = [''];
+    let li = 0;
+    for (const w of words) {
+      if (w.length > 14) return null;
+      const cand = lines[li] ? `${lines[li]} ${w}` : w;
+      if (cand.length <= caps[li]) lines[li] = cand;
+      else {
+        li++;
+        if (li >= caps.length || w.length > caps[li]) return null;
+        lines[li] = w;
+      }
+    }
+    return lines.length === caps.length ? lines : null;
+  }
+  function layoutPuzzle(text) {
+    const words = text.split(' ');
+    const options = [[1], [1, 2], [0, 1, 2], [1, 2, 3], [0, 1, 2, 3]];
+    for (const rows of options) {
+      const lines = wrap(words, rows.map((r) => ROWS[r].len));
+      if (lines) return { rows, lines };
+    }
+    return null;
+  }
+  const VALID_PUZZLES = window.PUZZLES.filter((p) => layoutPuzzle(p.a));
+
+  // ---------- DOM ----------
+  const el = {
+    board: $('#board'),
+    boardWrap: $('#boardWrap'),
+    hostess: $('#hostess'),
+    category: $('#category'),
+    message: $('#message'),
+    players: $('#players'),
+    keyboard: $('#keyboard'),
+    roundInfo: $('#roundInfo'),
+    btnSpin: $('#btnSpin'),
+    btnVowel: $('#btnVowel'),
+    btnSolve: $('#btnSolve'),
+    pointer: $('#pointer'),
+    btnAnim: $('#btnAnim'),
+    btnSound: $('#btnSound'),
+    btnMenu: $('#btnMenu'),
+    startOverlay: $('#startOverlay'),
+    roundOverlay: $('#roundOverlay'),
+    solveOverlay: $('#solveOverlay'),
+    solveInput: $('#solveInput'),
+    solvePattern: $('#solvePattern'),
+  };
+
+  const wheel = new Wheel($('#wheel'), SEGMENTS);
+  wheel.onTick = () => {
+    Sound.tick();
+    el.pointer.classList.remove('flick');
+    void el.pointer.offsetWidth;
+    el.pointer.classList.add('flick');
+  };
+
+  // ---------- Spiltilstand ----------
+  let G = null;
+  const ABORT = { abort: true };
+  function alive(t) { if (!G || t !== G.token) throw ABORT; }
+  async function wait(ms) { const t = G.token; await delay(ms); alive(t); }
+  function run(p) { Promise.resolve(p).catch((e) => { if (e !== ABORT) console.error(e); }); }
+  const cur = () => G.players[G.cur];
+
+  function remaining(pool) {
+    return [...new Set(G.cells.filter((c) => !c.open && pool.includes(c.ch)).map((c) => c.ch))];
+  }
+  const allOpen = () => G.cells.every((c) => c.open);
+  const unusedIn = (pool) => [...pool].filter((l) => !G.used.has(l));
+  const canSpin = () => remaining(CONSONANTS).length > 0 && unusedIn(CONSONANTS).length > 0;
+  const canBuyVowel = (p) => p.round >= VOWEL_PRICE && remaining(VOWELS).length > 0;
+
+  // ---------- Opsætning ----------
+  function newGame() {
+    const players = [{ name: (settings.name || 'Dig').trim().slice(0, 14) || 'Dig', cpu: false, level: null }];
+    if (settings.mode === 'cpu') {
+      players.push({ name: CPU_NAMES[0], cpu: true, level: settings.levels[0] });
+      players.push({ name: CPU_NAMES[1], cpu: true, level: settings.levels[1] });
+    }
+    players.forEach((p, i) => Object.assign(p, { color: COLORS[i], round: 0, total: 0 }));
+    G = {
+      token: Symbol('game'),
+      players,
+      cur: 0,
+      round: 0,
+      totalRounds: settings.rounds,
+      used: new Set(),
+      usedPuzzles: new Set(),
+      lastCategory: null,
+      phase: 'idle',
+      spinValue: 0,
+      mistakes: 0,
+      cells: [],
+    };
+    hide(el.startOverlay);
+    hide(el.roundOverlay);
+    Sound.start();
+    run(startRound());
+  }
+
+  function pickPuzzle() {
+    let pool = VALID_PUZZLES.filter((p) => !G.usedPuzzles.has(p.a) && p.c !== G.lastCategory);
+    if (!pool.length) pool = VALID_PUZZLES.filter((p) => !G.usedPuzzles.has(p.a));
+    if (!pool.length) { G.usedPuzzles.clear(); pool = VALID_PUZZLES; }
+    const p = rand(pool);
+    G.usedPuzzles.add(p.a);
+    G.lastCategory = p.c;
+    return p;
+  }
+
+  async function startRound() {
+    G.round++;
+    const pz = pickPuzzle();
+    G.puzzle = pz;
+    G.answer = pz.a;
+    G.layout = layoutPuzzle(pz.a);
+    G.used = new Set();
+    G.mistakes = 0;
+    G.spinValue = 0;
+    G.players.forEach((p) => { p.round = 0; });
+    G.cur = (G.round - 1) % G.players.length;
+    G.phase = 'intro';
+    renderBoard();
+    renderKeyboard();
+    el.category.textContent = pz.c;
+    el.category.classList.remove('pop');
+    void el.category.offsetWidth;
+    el.category.classList.add('pop');
+    hostessHome(true);
+    updateUI();
+    setMessage(`Runde ${G.round} af ${G.totalRounds} – kategorien er «${pz.c}»`);
+    await wait(1800);
+    await beginTurn();
+  }
+
+  // ---------- Tavle ----------
+  function renderBoard() {
+    el.board.innerHTML = '';
+    G.cells = [];
+    const grid = Array.from({ length: 4 }, () => Array(14).fill(null));
+    G.layout.rows.forEach((r, k) => {
+      const line = G.layout.lines[k];
+      const off = ROWS[r].start + Math.floor((ROWS[r].len - line.length) / 2);
+      [...line].forEach((ch, j) => { grid[r][off + j] = ch; });
+    });
+    for (let r = 0; r < 4; r++) {
+      for (let c = 0; c < 14; c++) {
+        const d = document.createElement('div');
+        d.className = 'cell';
+        const ch = grid[r][c];
+        if ((r === 0 || r === 3) && (c === 0 || c === 13)) d.classList.add('void');
+        else if (!ch || ch === ' ') d.classList.add('blank');
+        else {
+          d.classList.add('letter');
+          d.innerHTML = `<div class="tile"><div class="face front"></div><div class="face back">${ch}</div></div>`;
+          if (isLetter(ch)) G.cells.push({ ch, el: d, open: false });
+          else d.classList.add('open', 'punct');
+        }
+        el.board.appendChild(d);
+      }
+    }
+  }
+
+  function openCell(c) {
+    c.open = true;
+    c.el.classList.remove('lit');
+    c.el.classList.add('open');
+  }
+
+  async function revealCells(cells, { fast = false } = {}) {
+    if (!cells.length) return;
+    const animate = settings.animate && !fast;
+    for (const c of cells) {
+      c.el.classList.add('lit');
+      Sound.ding();
+      await wait(fast ? 40 : animate ? 200 : 110);
+    }
+    await wait(animate ? 300 : 250);
+    if (!animate) {
+      for (const c of cells) { openCell(c); Sound.flip(); await wait(fast ? 25 : 70); }
+      await wait(350);
+      return;
+    }
+    for (const c of cells) {
+      await hostessGoTo(c.el);
+      el.hostess.classList.add('reach');
+      await wait(230);
+      openCell(c);
+      Sound.flip();
+      await wait(280);
+      el.hostess.classList.remove('reach');
+      await wait(110);
+    }
+  }
+
+  // ---------- Værtinden ----------
+  function hostessX() {
+    return parseFloat(el.hostess.style.left) || 0;
+  }
+  function hostessHome(instant) {
+    const x = -el.hostess.offsetWidth * 0.15;
+    el.hostess.style.transition = instant ? 'none' : 'left 700ms ease-in-out';
+    el.hostess.style.left = `${x}px`;
+    el.hostess.classList.remove('reach', 'cheer', 'walking');
+  }
+  async function hostessGoTo(cellEl) {
+    const wr = el.boardWrap.getBoundingClientRect();
+    const r = cellEl.getBoundingClientRect();
+    const cx = r.left - wr.left - el.boardWrap.clientLeft + r.width / 2;
+    const w = el.hostess.offsetWidth;
+    const target = cx - w * 0.71;
+    const dist = Math.abs(target - hostessX());
+    const dur = Math.min(1100, Math.max(160, dist * 2.4));
+    if (dist < 2) return;
+    el.hostess.classList.add('walking');
+    el.hostess.style.transition = `left ${dur}ms ease-in-out`;
+    el.hostess.style.left = `${target}px`;
+    await wait(dur);
+    el.hostess.classList.remove('walking');
+  }
+
+  // ---------- Tastatur ----------
+  function renderKeyboard() {
+    el.keyboard.innerHTML = '';
+    KEY_ROWS.forEach((row) => {
+      const r = document.createElement('div');
+      r.className = 'krow';
+      for (const L of row) {
+        const b = document.createElement('button');
+        b.className = `key ${VOWELS.includes(L) ? 'vowel' : 'cons'}`;
+        b.textContent = L;
+        b.dataset.letter = L;
+        b.addEventListener('click', () => onLetter(L));
+        r.appendChild(b);
+      }
+      el.keyboard.appendChild(r);
+    });
+  }
+  function markKey(L, cls) {
+    const b = el.keyboard.querySelector(`[data-letter="${L}"]`);
+    if (b) b.classList.add(cls);
+  }
+
+  // ---------- UI ----------
+  function setMessage(text, tone) {
+    el.message.textContent = text;
+    el.message.className = `message ${tone || ''}`;
+    el.message.classList.remove('bump');
+    void el.message.offsetWidth;
+    el.message.classList.add('bump');
+  }
+
+  function renderPlayers() {
+    el.players.innerHTML = '';
+    el.players.classList.toggle('solo', G.players.length === 1);
+    G.players.forEach((p, i) => {
+      const d = document.createElement('div');
+      d.className = `player${i === G.cur && G.phase !== 'over' ? ' active' : ''}${p.cpu && i === G.cur && G.phase !== 'over' ? ' thinking' : ''}`;
+      d.style.setProperty('--pc', p.color);
+      const tag = p.cpu ? `<span class="tag">${LEVELS[p.level]}</span>` : '<span class="tag you">Dig</span>';
+      let extra = '';
+      if (G.players.length === 1) {
+        const dots = Array.from({ length: SOLO_MISTAKES }, (_, k) => `<i class="${k < G.mistakes ? 'x' : ''}"></i>`).join('');
+        extra = `<div class="mistakes" title="Fejl i denne runde">Fejl ${dots}</div>`;
+      }
+      d.innerHTML = `
+        <div class="p-head"><span class="avatar">${p.name[0].toUpperCase()}</span><span class="p-name">${escapeHtml(p.name)}</span>${tag}</div>
+        <div class="p-round">${kr(p.round)}</div>
+        <div class="p-total">I alt: <b>${kr(p.total)}</b></div>${extra}`;
+      el.players.appendChild(d);
+    });
+  }
+
+  function updateUI() {
+    if (!G) return;
+    renderPlayers();
+    el.roundInfo.textContent = G.phase === 'over' ? 'Spillet er slut' : `Runde ${G.round} af ${G.totalRounds}`;
+    const p = cur();
+    const human = !p.cpu;
+    const turn = G.phase === 'turn' && human;
+    el.btnSpin.disabled = !(turn && canSpin());
+    el.btnVowel.disabled = !((turn || (G.phase === 'vowel' && human)) && canBuyVowel(p));
+    el.btnVowel.classList.toggle('selected', G.phase === 'vowel');
+    el.btnSolve.disabled = !turn;
+    document.body.classList.toggle('human-turn', turn);
+    el.keyboard.querySelectorAll('.key').forEach((b) => {
+      const L = b.dataset.letter;
+      const used = G.used.has(L);
+      b.classList.toggle('used', used);
+      let enabled = false;
+      if (human && !used) {
+        if (G.phase === 'consonant') enabled = !VOWELS.includes(L);
+        if (G.phase === 'vowel') enabled = VOWELS.includes(L);
+      }
+      b.disabled = !enabled;
+      b.classList.toggle('pick', enabled);
+    });
+  }
+
+  function escapeHtml(s) {
+    return s.replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  }
+
+  // ---------- Turforløb ----------
+  async function beginTurn() {
+    G.phase = 'turn';
+    G.spinValue = 0;
+    const p = cur();
+    updateUI();
+    if (p.cpu) {
+      setMessage(`${p.name} har turen …`);
+      await wait(1000 + Math.random() * 700);
+      await cpuTurn();
+    } else {
+      const parts = [];
+      if (canSpin()) parts.push('drej hjulet');
+      else parts.push('der er ikke flere konsonanter');
+      if (canBuyVowel(p)) parts.push('køb en vokal');
+      parts.push('løs opgaven');
+      const prefix = G.players.length > 1 ? `Din tur, ${p.name}: ` : '';
+      const txt = parts.join(', ').replace(/, ([^,]*)$/, ' eller $1');
+      setMessage(prefix + txt.charAt(0).toUpperCase() + txt.slice(1) + '.');
+    }
+  }
+
+  async function doSpin() {
+    const p = cur();
+    G.phase = 'spinning';
+    updateUI();
+    setMessage(`${p.name} drejer hjulet …`);
+    const t = G.token;
+    const seg = await wheel.spin();
+    alive(t);
+    if (seg.type === 'bankrupt') {
+      Sound.bankrupt();
+      const lost = p.round;
+      p.round = 0;
+      updateUI();
+      flashPlayer('bad');
+      setMessage(lost > 0 ? `FALLIT! ${p.name} mister ${kr(lost)}.` : `FALLIT! ${p.name} mister turen.`, 'bad');
+      await wait(2000);
+      return nextPlayer();
+    }
+    if (seg.type === 'lose') {
+      Sound.buzz();
+      setMessage(`MIST TUR! ${p.name} må give turen videre.`, 'bad');
+      await wait(1800);
+      return nextPlayer();
+    }
+    G.spinValue = seg.value;
+    G.phase = 'consonant';
+    updateUI();
+    if (p.cpu) {
+      setMessage(`${kr(seg.value)} – ${p.name} vælger en konsonant …`);
+      await wait(1100 + Math.random() * 600);
+      return guessLetter(cpuPick(CONSONANTS), 'consonant');
+    }
+    setMessage(`${kr(seg.value)} pr. bogstav – vælg en konsonant!`, 'good');
+  }
+
+  async function guessLetter(L, kind) {
+    const p = cur();
+    G.used.add(L);
+    G.phase = 'revealing';
+    if (kind === 'vowel') { p.round -= VOWEL_PRICE; Sound.coin(); }
+    updateUI();
+    setMessage(kind === 'vowel' ? `${p.name} køber et «${L}»` : `${p.name} siger «${L}»`);
+    await wait(700);
+    const cells = G.cells.filter((c) => c.ch === L && !c.open);
+    if (!cells.length) {
+      markKey(L, 'miss');
+      Sound.buzz();
+      setMessage(`Desværre – der er intet ${L}.`, 'bad');
+      await wait(1600);
+      return nextPlayer();
+    }
+    markKey(L, 'hit');
+    const n = cells.length;
+    const count = n === 1 ? `ét ${L}` : `${n} × ${L}`;
+    if (kind === 'consonant') {
+      const won = n * G.spinValue;
+      p.round += won;
+      setMessage(`Der er ${count}! +${kr(won)}`, 'good');
+    } else {
+      setMessage(`Der er ${count}!`, 'good');
+    }
+    updateUI();
+    await revealCells(cells);
+    if (allOpen()) return roundWon(G.cur);
+    await wait(400);
+    return beginTurn();
+  }
+
+  async function doSolve(guess) {
+    const p = cur();
+    G.phase = 'revealing';
+    updateUI();
+    setMessage(`${p.name}: «${guess}»`);
+    await wait(1500);
+    if (isCorrect(guess)) return roundWon(G.cur);
+    Sound.buzz();
+    flashPlayer('bad');
+    setMessage('Desværre, det var ikke rigtigt.', 'bad');
+    await wait(1700);
+    return nextPlayer();
+  }
+
+  function norm(s) {
+    return s.toUpperCase().replace(/[^A-ZÆØÅ]/g, '');
+  }
+  function isCorrect(guess) {
+    const a = norm(G.answer), g = norm(guess);
+    if (a === g) return true;
+    const alt = (s) => s.replace(/AA/g, 'Å').replace(/AE/g, 'Æ').replace(/OE/g, 'Ø');
+    return alt(a) === alt(g);
+  }
+
+  async function nextPlayer() {
+    G.spinValue = 0;
+    if (G.players.length === 1) {
+      G.mistakes++;
+      updateUI();
+      if (G.mistakes >= SOLO_MISTAKES) return roundLost();
+      await wait(300);
+      return beginTurn();
+    }
+    G.cur = (G.cur + 1) % G.players.length;
+    return beginTurn();
+  }
+
+  async function roundWon(i) {
+    G.phase = 'won';
+    const p = G.players[i];
+    const win = Math.max(0, p.round) + SOLVE_BONUS;
+    Sound.fanfare();
+    setMessage(`${p.name} løste opgaven!`, 'good');
+    const rest = G.cells.filter((c) => !c.open);
+    run(revealCells(rest, { fast: true }));
+    el.hostess.classList.add('cheer');
+    Confetti.burst();
+    p.total += win;
+    updateUI();
+    await wait(1800 + rest.length * 60);
+    showRoundOverlay({
+      title: G.players.length === 1 ? 'Flot klaret!' : `${p.name} vinder runden!`,
+      color: p.color,
+      text: `+${kr(win)} (inkl. ${kr(SOLVE_BONUS)} i løsningsbonus)`,
+    });
+  }
+
+  async function roundLost() {
+    G.phase = 'won';
+    Sound.bankrupt();
+    setMessage('Ikke flere forsøg i denne runde.', 'bad');
+    const rest = G.cells.filter((c) => !c.open);
+    run(revealCells(rest, { fast: true }));
+    await wait(1800 + rest.length * 60);
+    showRoundOverlay({ title: 'Opgaven blev ikke løst', color: '#888', text: 'Rundens gevinst går tabt.' });
+  }
+
+  function showRoundOverlay({ title, color, text }) {
+    const last = G.round >= G.totalRounds;
+    const card = el.roundOverlay.querySelector('.card');
+    card.style.setProperty('--pc', color);
+    card.innerHTML = `
+      <div class="ro-cat">${escapeHtml(G.puzzle.c)}</div>
+      <div class="ro-answer">${escapeHtml(G.answer)}</div>
+      <h2>${escapeHtml(title)}</h2>
+      <p class="ro-win">${escapeHtml(text)}</p>
+      <div class="standings">${standingsHtml()}</div>
+      <button class="btn primary" id="btnNext">${last ? 'Se slutresultatet' : 'Næste runde'}</button>`;
+    show(el.roundOverlay);
+    const btn = card.querySelector('#btnNext');
+    btn.focus();
+    btn.addEventListener('click', () => {
+      hide(el.roundOverlay);
+      el.hostess.classList.remove('cheer');
+      if (last) gameOver();
+      else run(startRound());
+    });
+  }
+
+  function standingsHtml() {
+    const sorted = [...G.players].sort((a, b) => b.total - a.total);
+    return sorted.map((p, i) => `
+      <div class="st-row" style="--pc:${p.color}"><span class="st-pos">${i + 1}.</span>
+      <span class="st-name">${escapeHtml(p.name)}${p.cpu ? ` <small>(${LEVELS[p.level]})</small>` : ''}</span>
+      <span class="st-total">${kr(p.total)}</span></div>`).join('');
+  }
+
+  function gameOver() {
+    G.phase = 'over';
+    updateUI();
+    const sorted = [...G.players].sort((a, b) => b.total - a.total);
+    const winner = sorted[0];
+    const youWon = !winner.cpu;
+    const card = el.roundOverlay.querySelector('.card');
+    card.style.setProperty('--pc', winner.color);
+    let title;
+    if (G.players.length === 1) title = `Du vandt ${kr(winner.total)}!`;
+    else if (sorted[1] && sorted[1].total === winner.total) title = 'Uafgjort!';
+    else title = youWon ? 'Tillykke – du vandt!' : `${winner.name} vinder spillet`;
+    card.innerHTML = `
+      <div class="ro-cat">Slutresultat</div>
+      <h2 class="big">${escapeHtml(title)}</h2>
+      <div class="standings">${standingsHtml()}</div>
+      <div class="row-btns"><button class="btn primary" id="btnAgain">Spil igen</button>
+      <button class="btn" id="btnSettings">Indstillinger</button></div>`;
+    show(el.roundOverlay);
+    if (youWon) { Sound.fanfare(); Confetti.burst(); Confetti.burst(); }
+    setMessage('Tak for spillet!');
+    card.querySelector('#btnAgain').addEventListener('click', newGame);
+    card.querySelector('#btnSettings').addEventListener('click', () => { hide(el.roundOverlay); openStart(); });
+  }
+
+  function flashPlayer(cls) {
+    const d = el.players.children[G.cur];
+    if (!d) return;
+    d.classList.remove('flash-bad');
+    void d.offsetWidth;
+    d.classList.add(`flash-${cls}`);
+  }
+
+  // ---------- Computerspillere ----------
+  async function cpuTurn() {
+    const p = cur();
+    const lvl = p.level;
+    const total = G.cells.length;
+    const open = G.cells.filter((c) => c.open).length;
+    const frac = open / total;
+    const remCons = remaining(CONSONANTS);
+    const remVow = remaining(VOWELS);
+    const unknown = remCons.length + remVow.length;
+    const threshold = [0.82, 0.68, 0.52][lvl];
+
+    const wantsSolve =
+      frac >= threshold ||
+      (lvl === 2 && unknown <= 2 && frac > 0.35) ||
+      (lvl >= 1 && unknown <= 1) ||
+      (!canSpin() && !canBuyVowel(p));
+    if (wantsSolve) return cpuSolve(frac);
+
+    const vowelChance = [0.25, 0.4, 0.55][lvl];
+    const wantVowel = canBuyVowel(p) && (!canSpin() || Math.random() < vowelChance);
+    if (wantVowel) {
+      G.phase = 'vowel';
+      updateUI();
+      setMessage(`${p.name} køber en vokal …`);
+      await wait(900);
+      return guessLetter(cpuPick(VOWELS), 'vowel');
+    }
+    if (canSpin()) return doSpin();
+    return cpuSolve(frac);
+  }
+
+  function cpuPick(pool) {
+    const lvl = cur().level;
+    const cand = unusedIn(pool);
+    const inPuzzle = cand.filter((l) => G.cells.some((c) => c.ch === l && !c.open));
+    const pCorrect = [0.4, 0.62, 0.86][lvl];
+    if (inPuzzle.length && Math.random() < pCorrect) {
+      if (lvl === 2) {
+        const cnt = (l) => G.cells.filter((c) => c.ch === l && !c.open).length;
+        return inPuzzle.sort((a, b) => cnt(b) - cnt(a))[0];
+      }
+      if (lvl === 1) return byFreq(inPuzzle)[0];
+      return rand(inPuzzle);
+    }
+    const sorted = byFreq(cand);
+    if (lvl === 0) {
+      // Vægtet tilfældigt efter hyppighed – men lidt tilfældigt
+      const weights = sorted.map((_, i) => sorted.length - i + 3);
+      let r = Math.random() * weights.reduce((a, b) => a + b, 0);
+      for (let i = 0; i < sorted.length; i++) { r -= weights[i]; if (r <= 0) return sorted[i]; }
+      return sorted[0];
+    }
+    const k = Math.min(lvl === 1 ? 4 : 2, sorted.length);
+    return sorted[Math.floor(Math.random() * k)];
+  }
+
+  async function cpuSolve(frac) {
+    const p = cur();
+    const lvl = p.level;
+    const pRight = lvl === 2 ? 1 : lvl === 1 ? Math.min(0.97, 0.55 + frac * 0.5) : Math.min(0.9, 0.35 + frac * 0.6);
+    setMessage(`${p.name} vil gerne løse opgaven …`);
+    await wait(1200);
+    const guess = Math.random() < pRight ? G.answer : fakeGuess();
+    return doSolve(guess);
+  }
+
+  function fakeGuess() {
+    let k = 0;
+    let changed = false;
+    const common = FREQ.slice(0, 16);
+    const chars = [...G.answer].map((ch) => {
+      if (!isLetter(ch)) return ch;
+      const cell = G.cells[k++];
+      if (cell.open) return ch;
+      const r = rand([...common].filter((l) => l !== ch));
+      if (Math.random() < 0.6 || !changed) { changed = true; return r; }
+      return ch;
+    });
+    return chars.join('');
+  }
+
+  // ---------- Menneskelige handlinger ----------
+  function humanCan(phase) { return G && G.phase === phase && !cur().cpu; }
+
+  function onSpin() {
+    Sound.ensure();
+    if (!humanCan('turn') || !canSpin()) return;
+    run(doSpin());
+  }
+  function onVowel() {
+    if (!G || cur().cpu) return;
+    if (G.phase === 'vowel') { run(beginTurn()); return; }
+    if (G.phase !== 'turn' || !canBuyVowel(cur())) return;
+    G.phase = 'vowel';
+    updateUI();
+    setMessage(`Vælg en vokal (koster ${kr(VOWEL_PRICE)}).`);
+  }
+  function onLetter(L) {
+    if (!G || cur().cpu || G.used.has(L)) return;
+    if (G.phase === 'consonant' && !VOWELS.includes(L)) run(guessLetter(L, 'consonant'));
+    else if (G.phase === 'vowel' && VOWELS.includes(L)) run(guessLetter(L, 'vowel'));
+  }
+  function onSolve() {
+    if (!humanCan('turn')) return;
+    G.phase = 'solving';
+    updateUI();
+    // vis mønster
+    let k = 0;
+    el.solvePattern.innerHTML = [...G.answer].map((ch) => {
+      if (ch === ' ') return '<span class="sp"></span>';
+      if (!isLetter(ch)) return `<span class="ch open">${escapeHtml(ch)}</span>`;
+      const c = G.cells[k++];
+      return c.open ? `<span class="ch open">${ch}</span>` : '<span class="ch"></span>';
+    }).join('');
+    el.solveInput.value = '';
+    show(el.solveOverlay);
+    setTimeout(() => el.solveInput.focus(), 50);
+  }
+  function submitSolve() {
+    const v = el.solveInput.value.trim();
+    if (!v) { el.solveInput.focus(); return; }
+    hide(el.solveOverlay);
+    run(doSolve(v.toUpperCase()));
+  }
+  function cancelSolve() {
+    hide(el.solveOverlay);
+    if (G && G.phase === 'solving') { G.phase = 'turn'; updateUI(); }
+  }
+
+  el.btnSpin.addEventListener('click', onSpin);
+  $('#wheel').addEventListener('click', onSpin);
+  el.btnVowel.addEventListener('click', onVowel);
+  el.btnSolve.addEventListener('click', onSolve);
+  $('#solveOk').addEventListener('click', submitSolve);
+  $('#solveCancel').addEventListener('click', cancelSolve);
+  el.solveInput.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter') submitSolve();
+    if (e.key === 'Escape') cancelSolve();
+  });
+
+  document.addEventListener('keydown', (e) => {
+    if (!G || e.ctrlKey || e.metaKey || e.altKey) return;
+    if (!el.solveOverlay.hidden || !el.startOverlay.hidden || !el.roundOverlay.hidden) return;
+    const k = e.key.toUpperCase();
+    if (k.length === 1 && isLetter(k)) { onLetter(k); return; }
+    if (e.key === ' ' || e.key === 'Enter') { e.preventDefault(); onSpin(); }
+  });
+
+  // ---------- Overlays ----------
+  function show(o) { o.hidden = false; requestAnimationFrame(() => o.classList.add('show')); }
+  function hide(o) { o.classList.remove('show'); o.hidden = true; }
+
+  // ---------- Startskærm ----------
+  function bindSeg(name, get, set) {
+    const group = document.querySelector(`[data-seg="${name}"]`);
+    const btns = [...group.querySelectorAll('button')];
+    const refresh = () => btns.forEach((b) => b.classList.toggle('on', b.dataset.v === String(get())));
+    btns.forEach((b) => b.addEventListener('click', () => { set(b.dataset.v); refresh(); refreshStart(); }));
+    refresh();
+  }
+  function refreshStart() {
+    $('#cpuSettings').classList.toggle('disabled', settings.mode !== 'cpu');
+  }
+  bindSeg('mode', () => settings.mode, (v) => { settings.mode = v; });
+  bindSeg('lvl0', () => settings.levels[0], (v) => { settings.levels[0] = +v; });
+  bindSeg('lvl1', () => settings.levels[1], (v) => { settings.levels[1] = +v; });
+  bindSeg('rounds', () => settings.rounds, (v) => { settings.rounds = +v; });
+  bindSeg('animate', () => (settings.animate ? '1' : '0'), (v) => { settings.animate = v === '1'; refreshToggles(); });
+  const nameInput = $('#nameInput');
+  nameInput.value = settings.name;
+  refreshStart();
+
+  function openStart() {
+    show(el.startOverlay);
+  }
+  $('#btnStart').addEventListener('click', () => {
+    settings.name = nameInput.value.trim() || 'Dig';
+    saveSettings();
+    Sound.ensure();
+    newGame();
+  });
+  nameInput.addEventListener('keydown', (e) => { if (e.key === 'Enter') $('#btnStart').click(); });
+
+  function refreshToggles() {
+    el.btnAnim.textContent = settings.animate ? 'Værtinde vender' : 'Vend med det samme';
+    el.btnAnim.classList.toggle('off', !settings.animate);
+    el.btnSound.textContent = settings.sound ? '🔊' : '🔇';
+    el.btnSound.title = settings.sound ? 'Slå lyd fra' : 'Slå lyd til';
+    document.querySelectorAll('[data-seg="animate"] button').forEach((b) =>
+      b.classList.toggle('on', b.dataset.v === (settings.animate ? '1' : '0')));
+  }
+  el.btnAnim.addEventListener('click', () => { settings.animate = !settings.animate; saveSettings(); refreshToggles(); });
+  el.btnSound.addEventListener('click', () => {
+    settings.sound = !settings.sound;
+    Sound.enabled = settings.sound;
+    saveSettings();
+    refreshToggles();
+  });
+  el.btnMenu.addEventListener('click', () => {
+    if (G && G.phase !== 'over' && !confirm('Vil du afslutte det igangværende spil?')) return;
+    if (G) G.token = Symbol('aborted');
+    hide(el.roundOverlay);
+    hide(el.solveOverlay);
+    openStart();
+  });
+  refreshToggles();
+
+  window.addEventListener('resize', () => { if (G && G.phase !== 'revealing') hostessHome(true); });
+
+  // Demo-tavle bag startskærmen
+  G = { token: Symbol('demo'), players: [{ name: 'Dig', cpu: false, color: COLORS[0], round: 0, total: 0 }], cur: 0, phase: 'idle', used: new Set(), cells: [], round: 0, totalRounds: 0 };
+  G.layout = layoutPuzzle('VELKOMMEN TIL ORDHJULET');
+  G.answer = 'VELKOMMEN TIL ORDHJULET';
+  renderBoard();
+  G.cells.forEach(openCell);
+  renderKeyboard();
+  el.category.textContent = 'Velkommen';
+  hostessHome(true);
+  updateUI();
+  el.players.innerHTML = '';
+  setMessage('Vælg indstillinger og tryk «Start spillet».');
+  openStart();
+
+  // Til test/fejlfinding
+  window.__ordhjulet = { get G() { return G; }, layoutPuzzle, VALID_PUZZLES };
+})();

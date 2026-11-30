@@ -1,1 +1,20 @@
-# GitPHPTemplate
+# Ordhjulet
+
+Dansk ordspil med lykkehjul – drej hjulet, gæt bogstaverne og løs opgaven.
+
+## Spil
+Åbn `index.html` i en browser (eller deploy mappen til en webserver – der kræves ingen server-side kode).
+
+- **Spil alene** eller **mod 2 computerspillere** (Birthe og Kaj), hver med sværhedsgrad *Let*, *Mellem* eller *Svær*.
+- Vælg om **værtinden går hen og vender bogstaverne**, eller om de **vendes med det samme** (kan også skiftes under spillet).
+- 165 danske opgaver i kategorierne Ordsprog, Talemåde, Ting, Seværdighed, Mad og drikke, Dyr, Fritid, Højtid, Hjemmet, Natur og Erhverv.
+- Konsonanter giver hjulets beløb pr. bogstav, vokaler koster 250 kr. FALLIT nulstiller rundens penge, MIST TUR giver turen videre.
+- Tastatur: bogstavtaster vælger bogstav, mellemrum/Enter drejer hjulet.
+
+## Filer
+- `index.html` – side og værtinde (SVG)
+- `css/style.css` – udseende
+- `js/wheel.js` – hjulet (canvas)
+- `js/game.js` – spillogik og computerspillere
+- `js/puzzles.js` – opgaver (tilføj gerne flere)
+- `js/sound.js`, `js/confetti.js` – effekter
