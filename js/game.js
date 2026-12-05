@@ -43,7 +43,7 @@
   const byFreq = (arr) => [...arr].sort((a, b) => FREQ.indexOf(a) - FREQ.indexOf(b));
 
   // ---------- Indstillinger ----------
-  const DEFAULTS = { name: 'Dig', mode: 'cpu', levels: [0, 1], rounds: 4, animate: true, sound: true, bonus: true, safe: false };
+  const DEFAULTS = { name: 'Dig', mode: 'cpu', levels: [0, 1], rounds: 4, animate: true, sound: true, bonus: true };
   function loadSettings() {
     try {
       const s = JSON.parse(localStorage.getItem('ordhjulet-settings') || 'null');
@@ -96,7 +96,8 @@
     btnSpin: $('#btnSpin'),
     btnVowel: $('#btnVowel'),
     btnSolve: $('#btnSolve'),
-    btnSafe: $('#btnSafe'),
+    menuOverlay: $('#menuOverlay'),
+    safeBadge: $('#safeBadge'),
     pointer: $('#pointer'),
     btnAnim: $('#btnAnim'),
     btnSound: $('#btnSound'),
@@ -154,7 +155,9 @@
       mistakes: 0,
       cells: [],
       bonus: null,
+      safe: false, // «Mindre risiko» starter altid slået fra
     };
+    refreshToggles();
     hide(el.startOverlay);
     hide(el.roundOverlay);
     Sound.playIntro();
@@ -395,7 +398,7 @@
     updateUI();
     setMessage(`${p.name} drejer hjulet …`);
     const t = G.token;
-    const seg = await wheel.spin({ avoid: !p.cpu && settings.safe ? SAFE_AVOID : 0 });
+    const seg = await wheel.spin({ avoid: !p.cpu && G.safe ? SAFE_AVOID : 0 });
     alive(t);
     if (seg.type === 'bankrupt') {
       Sound.bankrupt();
@@ -1002,6 +1005,7 @@
       } else if (e.key === 'Enter' && e.target.id !== 'solveOk') submitSolve();
       return;
     }
+    if (!el.menuOverlay.hidden) { if (e.key === 'Escape') closeMenu(); return; }
     if (!el.solveOverlay.hidden || !el.startOverlay.hidden || !el.roundOverlay.hidden) return;
     const k = e.key.toUpperCase();
     if (k.length === 1 && isLetter(k)) { onLetter(k); return; }
@@ -1045,11 +1049,12 @@
   nameInput.addEventListener('keydown', (e) => { if (e.key === 'Enter') $('#btnStart').click(); });
 
   function refreshToggles() {
-    el.btnSafe.classList.toggle('on', settings.safe);
-    el.btnSafe.setAttribute('aria-pressed', String(settings.safe));
-    el.btnSafe.title = settings.safe
-      ? 'Mindre risiko er slået TIL: du rammer sjældnere FALLIT og MIST TUR'
-      : 'Slå til for at ramme FALLIT og MIST TUR sjældnere (kun for dig)';
+    const safe = !!(G && G.safe);
+    const setSw = (id, on) => { const b = $(id); b.classList.toggle('on', on); b.setAttribute('aria-pressed', String(on)); };
+    setSw('#menuSafe', safe);
+    setSw('#menuAnim', settings.animate);
+    setSw('#menuSound', settings.sound);
+    el.safeBadge.hidden = !safe;
     el.btnAnim.textContent = settings.animate ? 'Værtinde vender' : 'Vend med det samme';
     el.btnAnim.classList.toggle('off', !settings.animate);
     el.btnSound.textContent = settings.sound ? '🔊' : '🔇';
@@ -1057,10 +1062,28 @@
     document.querySelectorAll('[data-seg="animate"] button').forEach((b) =>
       b.classList.toggle('on', b.dataset.v === (settings.animate ? '1' : '0')));
   }
-  el.btnSafe.addEventListener('click', () => {
-    settings.safe = !settings.safe;
-    saveSettings();
+  // ---------- Menu under spillet ----------
+  const gameRunning = () => G && G.players && G.round > 0 && G.phase !== 'over' && el.startOverlay.hidden;
+  function openMenu() {
+    $('#menuSafe').disabled = !gameRunning();
     refreshToggles();
+    show(el.menuOverlay);
+    setTimeout(() => $('#menuResume').focus(), 50);
+  }
+  function closeMenu() { hide(el.menuOverlay); }
+  $('#menuSafe').addEventListener('click', () => {
+    if (!gameRunning()) return;
+    G.safe = !G.safe;
+    refreshToggles();
+  });
+  $('#menuAnim').addEventListener('click', () => { settings.animate = !settings.animate; saveSettings(); refreshToggles(); });
+  $('#menuSound').addEventListener('click', () => { el.btnSound.click(); });
+  $('#menuResume').addEventListener('click', closeMenu);
+  el.menuOverlay.addEventListener('click', (e) => { if (e.target === el.menuOverlay) closeMenu(); });
+  $('#menuQuit').addEventListener('click', () => {
+    if (!confirm('Vil du afslutte det igangværende spil?')) return;
+    closeMenu();
+    quitToStart();
   });
   el.btnAnim.addEventListener('click', () => { settings.animate = !settings.animate; saveSettings(); refreshToggles(); });
   el.btnSound.addEventListener('click', () => {
@@ -1071,15 +1094,19 @@
     refreshToggles();
   });
   el.btnMenu.addEventListener('click', () => {
-    if (G && G.phase !== 'over' && !confirm('Vil du afslutte det igangværende spil?')) return;
-    if (G) G.token = Symbol('aborted');
+    if (gameRunning()) { openMenu(); return; }
+    quitToStart();
+  });
+  function quitToStart() {
+    if (G) { G.token = Symbol('aborted'); G.safe = false; }
+    refreshToggles();
     Sound.stopIntro();
     el.solveTimer.hidden = true;
     $('#solveCancel').hidden = false;
     hide(el.roundOverlay);
     hide(el.solveOverlay);
     openStart();
-  });
+  }
   refreshToggles();
 
   window.addEventListener('resize', () => { if (G && G.phase !== 'revealing') hostessHome(true); });
@@ -1099,5 +1126,5 @@
   openStart();
 
   // Til test/fejlfinding
-  window.__ordhjulet = { get G() { return G; }, layoutPuzzle, VALID_PUZZLES };
+  window.__ordhjulet = { get G() { return G; }, layoutPuzzle, VALID_PUZZLES, wheel };
 })();

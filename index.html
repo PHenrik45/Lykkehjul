@@ -20,6 +20,7 @@
     <div class="toggles">
       <button class="chip" id="btnAnim" title="Skift mellem at se værtinden vende bogstaverne eller vende dem med det samme"></button>
       <button class="chip icon" id="btnSound"></button>
+      <span class="chip badge" id="safeBadge" hidden title="Mindre risiko er slået til – kan ændres i menuen">🍀 Mindre risiko</span>
       <button class="chip" id="btnMenu">Menu</button>
     </div>
   </header>
@@ -98,9 +99,6 @@
         <button class="btn" id="btnVowel">Køb vokal <small>250 kr</small></button>
         <button class="btn gold" id="btnSolve">Løs opgaven</button>
       </div>
-      <div class="safe-row">
-        <button class="safe-toggle" id="btnSafe" aria-pressed="false"><span class="knob" aria-hidden="true"></span>🍀 Mindre risiko for FALLIT og MIST TUR</button>
-      </div>
 
       <div class="keyboard" id="keyboard"></div>
     </section>
@@ -172,12 +170,35 @@
           <li>Rammer du <b>FALLIT</b>, mister du rundens penge. <b>MIST TUR</b> giver turen videre.</li>
           <li>Gætter du forkert, går turen videre. Løser du opgaven, vinder du rundens penge + 500 kr i bonus.</li>
           <li>Spiller du alene, har du 5 fejl pr. runde.</li>
-          <li>Slår du <b>🍀 Mindre risiko</b> til, rammer du sjældnere FALLIT og MIST TUR (gælder kun dig, ikke computerne).</li>
+          <li>Under spillet kan du i <b>Menu</b> slå <b>🍀 Mindre risiko</b> til, så du sjældnere rammer FALLIT og MIST TUR (gælder kun dig, ikke computerne). Den starter altid slået fra.</li>
           <li><b>Bonusrunde:</b> Vinderen vælger 5 konsonanter og 2 vokaler og har 15 sekunder til at løse opgaven. Gevinsten ligger i en kuvert.</li>
           <li>Når du løser en opgave, udfylder du kun de manglende bogstaver.</li>
           <li>Tastatur: bogstavtaster vælger bogstaver, mellemrum/Enter drejer hjulet.</li>
         </ul>
       </details>
+    </div>
+  </div>
+
+  <!-- Menu under spillet -->
+  <div class="overlay" id="menuOverlay" hidden>
+    <div class="card menu">
+      <h2>Menu</h2>
+      <button class="switch" id="menuSafe" aria-pressed="false">
+        <span class="knob" aria-hidden="true"></span>
+        <span class="sw-text"><b>🍀 Mindre risiko</b><small>Rammer sjældnere FALLIT og MIST TUR. Gælder kun dig og starter altid slået fra.</small></span>
+      </button>
+      <button class="switch" id="menuAnim" aria-pressed="false">
+        <span class="knob" aria-hidden="true"></span>
+        <span class="sw-text"><b>Værtinden vender bogstaverne</b><small>Slået fra vendes bogstaverne med det samme.</small></span>
+      </button>
+      <button class="switch" id="menuSound" aria-pressed="false">
+        <span class="knob" aria-hidden="true"></span>
+        <span class="sw-text"><b>Lyd</b><small>Musik og lydeffekter.</small></span>
+      </button>
+      <div class="row-btns">
+        <button class="btn primary" id="menuResume">Fortsæt spillet</button>
+        <button class="btn" id="menuQuit">Afslut spillet</button>
+      </div>
     </div>
   </div>
 
