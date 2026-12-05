@@ -12,7 +12,7 @@ Dansk ordspil med lykkehjul – drej hjulet, gæt bogstaverne og løs opgaven.
 - Spillet starter med intromusikken `audio/intro.mp3` (brugt med skriftlig tilladelse fra TV 2). Den tones ud, første gang hjulet drejes. Kan filen ikke afspilles, bruges en indbygget jingle i stedet. Filen kan skiftes via `INTRO_FILE` i `js/sound.js`.
 - **Bonusrunde** til sidst (kan slås fra): vinderen vælger 5 konsonanter og 2 vokaler (ingen bogstaver gives på forhånd) og har 15 sekunder til at løse opgaven. Gevinsten (10.000–100.000 kr) ligger i en kuvert. Vinder en computerspiller, spiller den selv bonusrunden.
 - Når man løser en opgave, udfylder man kun de manglende bogstaver – svaret har derfor altid den rigtige længde.
-- Når en opgave er løst, afspilles sekund 7–10 af `audio/intro.mp3` (ellers en indbygget fanfare).
+- Når en runde er vundet (også bonusrunden), afspilles `audio/round-win.mp3`. Mangler den, bruges sekund 7–10 af `audio/intro.mp3`, og ellers en indbygget fanfare.
 - I **Menu** kan man under hele spillet slå **🍀 Mindre risiko** til og fra. Den mindsker chancen for FALLIT og MIST TUR for spilleren (75 % af de udfald drejes om) og gælder ikke computerspillerne. Hvert spil starter med normale sandsynligheder.
 - Tastatur: bogstavtaster vælger bogstav, mellemrum/Enter drejer hjulet.
 
