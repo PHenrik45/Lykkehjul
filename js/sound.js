@@ -59,6 +59,29 @@ window.Sound = {
     s.start(t, Math.random() * 0.5);
     s.stop(t + 0.035);
   },
+  // Klokke der ringer et par gange (ingen konsonanter tilbage): uharmoniske deltoner med lang udklingning
+  bell(times = 4) {
+    if (!this.enabled) return;
+    const c = this.ensure();
+    if (!c) return;
+    const f0 = 830;
+    const parts = [[1, 0.5, 2.2], [2.76, 0.28, 1.3], [5.4, 0.16, 0.8], [8.93, 0.08, 0.5], [0.5, 0.12, 2.6]];
+    for (let i = 0; i < times; i++) {
+      const t = c.currentTime + i * 0.34;
+      parts.forEach(([m, v, d]) => {
+        const o = c.createOscillator(), g = c.createGain();
+        o.type = 'sine';
+        o.frequency.setValueAtTime(f0 * m, t);
+        g.gain.setValueAtTime(0.0001, t);
+        g.gain.exponentialRampToValueAtTime(v * 0.32, t + 0.004);
+        g.gain.exponentialRampToValueAtTime(0.0001, t + d);
+        o.connect(g).connect(c.destination);
+        o.start(t);
+        o.stop(t + d + 0.05);
+      });
+      this.hit(i * 0.34, { dur: 0.03, vol: 0.12, freq: 3500 }); // anslag
+    }
+  },
   ding() { this.tone(1318, 0.6, { vol: 0.16 }); this.tone(2637, 0.3, { vol: 0.04 }); },
   flip() { this.tone(500, 0.09, { type: 'triangle', vol: 0.08, slide: 950 }); },
   buzz() {

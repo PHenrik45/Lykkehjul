@@ -1,0 +1,6 @@
+# Konfigurationen må aldrig kunne hentes direkte (den udskriver heller intet)
+<Files "config.php">
+  <IfModule mod_authz_core.c>
+    Require all denied
+  </IfModule>
+</Files>

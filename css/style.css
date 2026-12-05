@@ -552,3 +552,39 @@ body.human-turn #btnSpin:not(:disabled) { animation: glow 1.4s ease-in-out infin
 .host-row .seg { flex: none; }
 .chip.badge { border-color: var(--good); color: var(--good); cursor: default; }
 .chip.badge[hidden] { display: none; }
+
+/* ---------- Risiko i menuen ---------- */
+.host-row.disabled .seg { opacity: 0.4; pointer-events: none; }
+
+/* ---------- Highscoreliste ---------- */
+.hs-open { margin-top: 10px; }
+.hs-card { width: min(460px, 100%); }
+.hs-card h2 { margin: 0 0 12px; text-align: center; }
+.hs-list ol { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 5px; }
+.hs-list li {
+  display: flex; align-items: center; gap: 10px; padding: 8px 12px; border-radius: 10px;
+  background: rgba(255, 255, 255, 0.06); border: 1px solid rgba(255, 255, 255, 0.08); text-align: left;
+}
+.hs-list li:nth-child(1) { background: rgba(255, 210, 63, 0.16); border-color: rgba(255, 210, 63, 0.45); }
+.hs-list li.me { border-color: var(--good); box-shadow: 0 0 0 2px rgba(62, 224, 143, 0.35); animation: pop 0.5s cubic-bezier(.2, 1.6, .4, 1); }
+.hs-rank { width: 28px; text-align: center; font-weight: 700; color: var(--muted); flex: none; }
+.hs-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; }
+.hs-date { color: var(--muted); font-size: 12px; flex: none; }
+.hs-amt { color: var(--gold); flex: none; }
+.hs-list.small li { padding: 5px 10px; font-size: 14px; }
+.hs-list.small { margin-bottom: 16px; max-height: 38vh; overflow: auto; }
+.hs-empty { color: var(--muted); text-align: center; margin: 8px 0 14px; }
+.hs-save {
+  margin: 0 0 14px; padding: 12px; border-radius: 12px;
+  background: rgba(255, 210, 63, 0.08); border: 1px solid rgba(255, 210, 63, 0.35);
+}
+.hs-save-t { font-weight: 600; margin-bottom: 8px; }
+.hs-save-row { display: flex; gap: 8px; }
+.hs-save-row input {
+  flex: 1; min-width: 0; font: inherit; font-size: 17px; padding: 9px 12px; border-radius: 10px;
+  border: 1px solid var(--panel-border); background: rgba(0, 0, 0, 0.35); color: var(--text);
+}
+.hs-msg { min-height: 1.3em; margin-top: 6px; font-size: 14px; color: var(--muted); }
+.hs-msg.good { color: var(--good); }
+.hs-msg.bad { color: #ff7a8a; }
+.host-row .seg button { white-space: nowrap; }

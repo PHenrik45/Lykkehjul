@@ -3,9 +3,12 @@
 Dansk ordspil med lykkehjul – drej hjulet, gæt bogstaverne og løs opgaven.
 
 ## Spil
-Åbn `index.html` i en browser (eller deploy mappen til en webserver – der kræves ingen server-side kode).
+Åbn `index.html` i en browser (eller deploy mappen til en webserver). Selve spillet kræver ingen server-side kode; kun highscorelisten bruger PHP + MySQL (`api/highscore.php`).
 
 - **Spil alene** eller **mod 2 computerspillere** (Birthe og Kaj), hver med sværhedsgrad *Let*, *Mellem* eller *Svær*.
+- **Risiko på hjulet** (menuen under spillet): *Normal*, *🍀 Mindre* (sjældnere FALLIT/MIST TUR) eller *🛡️ Ingen* (aldrig FALLIT/MIST TUR). Gælder kun den menneskelige spiller og starter altid på Normal.
+- Når der ikke er flere konsonanter tilbage, **ringer klokken** – derefter kan man kun købe vokaler eller løse opgaven.
+- **Highscoreliste** (top 10): ved spillets slutning kan man gemme sit beløb; listen kan også ses fra startskærmen. Data ligger i MySQL-tabellen `Highscore` (`ID`, `Navn`, `Beloeb`, `Created`). Deploy-workflowet skriver `api/config.php` ud fra GitHub-secrets `DB_HOST` (valgfri, standard `localhost`), `DB_NAME`, `DB_USER` og `DB_PASSWORD` i miljøet *Maybe*. Mangler de, viser spillet blot, at listen ikke er sat op.
 - Vælg om **værtinden går hen og vender bogstaverne**, eller om de **vendes med det samme** (kan også skiftes under spillet).
 - 165 danske opgaver i kategorierne Ordsprog, Talemåde, Ting, Seværdighed, Mad og drikke, Dyr, Fritid, Højtid, Hjemmet, Natur og Erhverv.
 - Konsonanter giver hjulets beløb pr. bogstav, vokaler koster 250 kr. FALLIT nulstiller rundens penge, MIST TUR giver turen videre.
