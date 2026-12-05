@@ -9,7 +9,7 @@ Dansk ordspil med lykkehjul – drej hjulet, gæt bogstaverne og løs opgaven.
 - Vælg om **værtinden går hen og vender bogstaverne**, eller om de **vendes med det samme** (kan også skiftes under spillet).
 - 165 danske opgaver i kategorierne Ordsprog, Talemåde, Ting, Seværdighed, Mad og drikke, Dyr, Fritid, Højtid, Hjemmet, Natur og Erhverv.
 - Konsonanter giver hjulets beløb pr. bogstav, vokaler koster 250 kr. FALLIT nulstiller rundens penge, MIST TUR giver turen videre.
-- Spillet starter med en original intro-jingle, der laves direkte i browseren. Vil I hellere bruge jeres egen lydfil (som I har rettighederne til), så læg den fx i `audio/intro.mp3` og sæt `INTRO_FILE: 'audio/intro.mp3'` i `js/sound.js`.
+- Spillet starter med intromusikken `audio/intro.mp3` (brugt med skriftlig tilladelse fra TV 2). Den tones ud, første gang hjulet drejes. Kan filen ikke afspilles, bruges en indbygget jingle i stedet. Filen kan skiftes via `INTRO_FILE` i `js/sound.js`.
 - Tastatur: bogstavtaster vælger bogstav, mellemrum/Enter drejer hjulet.
 
 ## Filer
