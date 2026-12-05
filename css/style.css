@@ -498,3 +498,22 @@ body.human-turn #btnSpin:not(:disabled) { animation: glow 1.4s ease-in-out infin
 @media (prefers-reduced-motion: reduce) {
   .spotlights, .logo-wheel { animation: none; }
 }
+
+/* ---------- Bonusrunde ---------- */
+.bonus-timer { margin-top: 14px; text-align: center; }
+.bonus-timer b { font-size: 44px; color: var(--gold); line-height: 1; }
+.bonus-timer span { display: block; color: var(--muted); font-size: 13px; margin-bottom: 8px; }
+.bonus-timer .bar { height: 8px; border-radius: 999px; background: rgba(255, 255, 255, 0.12); overflow: hidden; }
+.bonus-timer .bar i { display: block; height: 100%; width: 100%; background: linear-gradient(90deg, var(--gold), #ff8c2b); transition: width 0.1s linear; }
+.bonus-timer.urgent b { color: var(--bad); animation: pulse 0.5s ease-in-out infinite; }
+.bonus-timer.urgent .bar i { background: var(--bad); }
+.solve input.shake { animation: shake 0.35s; border-color: var(--bad); }
+@keyframes shake { 20%, 60% { transform: translateX(-8px); } 40%, 80% { transform: translateX(8px); } }
+.envelope {
+  margin: 4px auto 18px; padding: 14px 18px; max-width: 280px;
+  border-radius: 12px; background: linear-gradient(180deg, #f3e3b5, #d9c08a); color: #4a3510;
+  box-shadow: 0 8px 20px rgba(0, 0, 0, 0.35); display: flex; flex-direction: column; gap: 2px;
+}
+.envelope span { font-size: 13px; text-transform: uppercase; letter-spacing: 1px; }
+.envelope b { font-size: 30px; }
+.envelope.won { animation: pop 0.6s cubic-bezier(.2, 1.6, .4, 1); box-shadow: 0 0 40px rgba(255, 210, 63, 0.6); }

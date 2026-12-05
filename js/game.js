@@ -9,6 +9,9 @@
   const VOWEL_PRICE = 250;
   const SOLVE_BONUS = 500;
   const SOLO_MISTAKES = 5;
+  const BONUS_GIVEN = ['R', 'S', 'T', 'L', 'N', 'E'];
+  const BONUS_TIME = 15; // sekunder
+  const BONUS_PRIZES = [10000, 15000, 20000, 25000, 30000, 40000, 50000, 75000, 100000];
   const LEVELS = ['Let', 'Mellem', 'Svær'];
   const CPU_NAMES = ['Birthe', 'Kaj'];
   const COLORS = ['#ff4d6d', '#ffc23c', '#2ec4b6'];
@@ -38,7 +41,7 @@
   const byFreq = (arr) => [...arr].sort((a, b) => FREQ.indexOf(a) - FREQ.indexOf(b));
 
   // ---------- Indstillinger ----------
-  const DEFAULTS = { name: 'Dig', mode: 'cpu', levels: [0, 1], rounds: 4, animate: true, sound: true };
+  const DEFAULTS = { name: 'Dig', mode: 'cpu', levels: [0, 1], rounds: 4, animate: true, sound: true, bonus: true };
   function loadSettings() {
     try {
       const s = JSON.parse(localStorage.getItem('ordhjulet-settings') || 'null');
@@ -100,6 +103,7 @@
     solveOverlay: $('#solveOverlay'),
     solveInput: $('#solveInput'),
     solvePattern: $('#solvePattern'),
+    solveTimer: $('#solveTimer'),
   };
 
   const wheel = new Wheel($('#wheel'), SEGMENTS);
@@ -147,6 +151,7 @@
       spinValue: 0,
       mistakes: 0,
       cells: [],
+      bonus: null,
     };
     hide(el.startOverlay);
     hide(el.roundOverlay);
@@ -154,8 +159,8 @@
     run(startRound());
   }
 
-  function pickPuzzle() {
-    let pool = VALID_PUZZLES.filter((p) => !G.usedPuzzles.has(p.a) && p.c !== G.lastCategory);
+  function pickPuzzle(extra = () => true) {
+    let pool = VALID_PUZZLES.filter((p) => !G.usedPuzzles.has(p.a) && p.c !== G.lastCategory && extra(p));
     if (!pool.length) pool = VALID_PUZZLES.filter((p) => !G.usedPuzzles.has(p.a));
     if (!pool.length) { G.usedPuzzles.clear(); pool = VALID_PUZZLES; }
     const p = rand(pool);
@@ -330,7 +335,7 @@
   function updateUI() {
     if (!G) return;
     renderPlayers();
-    el.roundInfo.textContent = G.phase === 'over' ? 'Spillet er slut' : `Runde ${G.round} af ${G.totalRounds}`;
+    el.roundInfo.textContent = G.phase === 'over' ? 'Spillet er slut' : G.bonus ? 'Bonusrunde' : `Runde ${G.round} af ${G.totalRounds}`;
     const p = cur();
     const human = !p.cpu;
     const turn = G.phase === 'turn' && human;
@@ -347,6 +352,7 @@
       if (human && !used) {
         if (G.phase === 'consonant') enabled = !VOWELS.includes(L);
         if (G.phase === 'vowel') enabled = VOWELS.includes(L);
+        if (G.phase === 'bonus-pick') enabled = bonusNeeds() === 'cons' ? !VOWELS.includes(L) : bonusNeeds() === 'vowel' && VOWELS.includes(L);
       }
       b.disabled = !enabled;
       b.classList.toggle('pick', enabled);
@@ -525,14 +531,15 @@
       <h2>${escapeHtml(title)}</h2>
       <p class="ro-win">${escapeHtml(text)}</p>
       <div class="standings">${standingsHtml()}</div>
-      <button class="btn primary" id="btnNext">${last ? 'Se slutresultatet' : 'Næste runde'}</button>`;
+      <button class="btn primary" id="btnNext">${last ? (settings.bonus ? 'Til bonusrunden' : 'Se slutresultatet') : 'Næste runde'}</button>`;
     show(el.roundOverlay);
     const btn = card.querySelector('#btnNext');
     btn.focus();
     btn.addEventListener('click', () => {
       hide(el.roundOverlay);
       el.hostess.classList.remove('cheer');
-      if (last) gameOver();
+      if (last && settings.bonus) run(startBonus());
+      else if (last) gameOver();
       else run(startRound());
     });
   }
@@ -568,6 +575,200 @@
     setMessage('Tak for spillet!');
     card.querySelector('#btnAgain').addEventListener('click', newGame);
     card.querySelector('#btnSettings').addEventListener('click', () => { hide(el.roundOverlay); openStart(); });
+  }
+
+  // ---------- Bonusrunde ----------
+  function bonusNeeds() {
+    if (!G.bonus) return null;
+    const cons = G.bonus.picks.filter((l) => !VOWELS.includes(l)).length;
+    const vow = G.bonus.picks.length - cons;
+    if (cons < 3) return 'cons';
+    if (vow < 1) return 'vowel';
+    return null;
+  }
+
+  async function startBonus() {
+    const sorted = [...G.players].sort((a, b) => b.total - a.total);
+    const player = sorted[0];
+    G.cur = G.players.indexOf(player);
+    const pz = pickPuzzle((p) => p.a.replace(/[^A-ZÆØÅ]/g, '').length >= 8);
+    G.puzzle = pz;
+    G.answer = pz.a;
+    G.layout = layoutPuzzle(pz.a);
+    G.used = new Set();
+    G.spinValue = 0;
+    G.players.forEach((p) => { p.round = 0; });
+    G.bonus = { player, picks: [], prize: rand(BONUS_PRIZES), submit: null };
+    G.phase = 'bonus-intro';
+    renderBoard();
+    renderKeyboard();
+    el.category.textContent = pz.c;
+    el.category.classList.remove('pop');
+    void el.category.offsetWidth;
+    el.category.classList.add('pop');
+    hostessHome(true);
+    updateUI();
+    Sound.start();
+    setMessage(`Bonusrunde for ${player.name}! Kategorien er «${pz.c}»`, 'good');
+    await wait(2200);
+    setMessage(`Vi giver jer ${BONUS_GIVEN.join(', ')}`);
+    await wait(1200);
+    BONUS_GIVEN.forEach((L) => { G.used.add(L); markKey(L, G.cells.some((c) => c.ch === L) ? 'hit' : 'miss'); });
+    updateUI();
+    await revealCells(G.cells.filter((c) => BONUS_GIVEN.includes(c.ch)), { fast: true });
+    await wait(600);
+    G.phase = 'bonus-pick';
+    updateUI();
+    if (player.cpu) return cpuBonus();
+    setMessage('Vælg 3 konsonanter …');
+  }
+
+  function bonusPick(L) {
+    const need = bonusNeeds();
+    if (!need || (need === 'cons') === VOWELS.includes(L)) return;
+    G.bonus.picks.push(L);
+    G.used.add(L);
+    Sound.flip();
+    updateUI();
+    const next = bonusNeeds();
+    const picked = G.bonus.picks.join(' ');
+    if (next === 'cons') setMessage(`Valgt: ${picked} – vælg ${3 - G.bonus.picks.length} konsonant${3 - G.bonus.picks.length === 1 ? '' : 'er'} mere`);
+    else if (next === 'vowel') setMessage(`Valgt: ${picked} – vælg nu 1 vokal`);
+    else run(bonusReveal());
+  }
+
+  async function bonusReveal() {
+    G.phase = 'revealing';
+    updateUI();
+    const picks = G.bonus.picks;
+    setMessage(`${G.bonus.player.name} har valgt ${picks.join(', ')}`);
+    await wait(1000);
+    picks.forEach((L) => markKey(L, G.cells.some((c) => c.ch === L) ? 'hit' : 'miss'));
+    const cells = G.cells.filter((c) => picks.includes(c.ch) && !c.open);
+    if (cells.length) await revealCells(cells);
+    else { Sound.buzz(); setMessage('Ingen af bogstaverne er med …', 'bad'); await wait(1200); }
+    if (allOpen()) return bonusDone(true);
+    await wait(500);
+    G.phase = 'bonus-solve';
+    updateUI();
+    return G.bonus.player.cpu ? cpuBonusSolve() : humanBonusSolve();
+  }
+
+  function humanBonusSolve() {
+    const t = G.token;
+    setMessage(`Du har ${BONUS_TIME} sekunder – løs opgaven!`);
+    onSolvePattern();
+    el.solveInput.value = '';
+    el.solveTimer.hidden = false;
+    $('#solveCancel').hidden = true;
+    show(el.solveOverlay);
+    setTimeout(() => el.solveInput.focus(), 50);
+    return new Promise((resolve) => {
+      const end = performance.now() + BONUS_TIME * 1000;
+      let lastSec = BONUS_TIME + 1;
+      const finish = (ok) => {
+        clearInterval(id);
+        G.bonus.submit = null;
+        el.solveTimer.hidden = true;
+        $('#solveCancel').hidden = false;
+        hide(el.solveOverlay);
+        resolve(bonusDone(ok));
+      };
+      const id = setInterval(() => {
+        if (!G || t !== G.token) { clearInterval(id); return; }
+        const left = Math.max(0, (end - performance.now()) / 1000);
+        const sec = Math.ceil(left);
+        el.solveTimer.querySelector('b').textContent = sec;
+        el.solveTimer.querySelector('i').style.width = `${(left / BONUS_TIME) * 100}%`;
+        el.solveTimer.classList.toggle('urgent', left <= 5);
+        if (sec < lastSec) { lastSec = sec; if (sec <= 5 && sec > 0) Sound.tone(880, 0.12, { type: 'square', vol: 0.05 }); }
+        if (left <= 0) finish(false);
+      }, 100);
+      G.bonus.submit = (v) => {
+        if (isCorrect(v)) finish(true);
+        else {
+          Sound.buzz();
+          el.solveInput.value = '';
+          el.solveInput.classList.remove('shake');
+          void el.solveInput.offsetWidth;
+          el.solveInput.classList.add('shake');
+        }
+      };
+    });
+  }
+
+  async function cpuBonus() {
+    const p = G.bonus.player;
+    setMessage(`${p.name} vælger bogstaver …`);
+    while (bonusNeeds()) {
+      await wait(900);
+      const L = cpuPick(bonusNeeds() === 'cons' ? CONSONANTS : VOWELS);
+      G.bonus.picks.push(L);
+      G.used.add(L);
+      Sound.flip();
+      updateUI();
+      setMessage(`${p.name} vælger: ${G.bonus.picks.join(' ')}`);
+    }
+    await wait(700);
+    return bonusReveal();
+  }
+
+  async function cpuBonusSolve() {
+    const p = G.bonus.player;
+    const frac = G.cells.filter((c) => c.open).length / G.cells.length;
+    const base = [0.2, 0.35, 0.55][p.level];
+    const success = Math.random() < Math.min(0.95, base + frac * 0.6);
+    const solveAt = success ? 2 + Math.random() * (BONUS_TIME - 4) : BONUS_TIME + 1;
+    for (let s = BONUS_TIME; s > 0; s--) {
+      setMessage(`${p.name} tænker … ${s}`);
+      if (s <= 5) Sound.tone(880, 0.12, { type: 'square', vol: 0.05 });
+      await wait(1000);
+      if (BONUS_TIME - s + 1 >= solveAt) {
+        setMessage(`${p.name}: «${G.answer}»`);
+        await wait(1200);
+        return bonusDone(true);
+      }
+    }
+    return bonusDone(false);
+  }
+
+  async function bonusDone(won) {
+    G.phase = 'won';
+    const p = G.bonus.player;
+    const prize = G.bonus.prize;
+    const rest = G.cells.filter((c) => !c.open);
+    run(revealCells(rest, { fast: true }));
+    if (won) {
+      p.total += prize;
+      Sound.fanfare();
+      Confetti.burst();
+      el.hostess.classList.add('cheer');
+      setMessage(`${p.name} løste bonusopgaven!`, 'good');
+    } else {
+      Sound.bankrupt();
+      setMessage('Tiden er gået!', 'bad');
+    }
+    updateUI();
+    await wait(1800 + rest.length * 60);
+    const card = el.roundOverlay.querySelector('.card');
+    card.style.setProperty('--pc', won ? p.color : '#888');
+    const you = !p.cpu;
+    const title = won ? (you ? 'Du klarede bonusrunden!' : `${p.name} klarede bonusrunden!`) : 'Bonusopgaven blev ikke løst';
+    card.innerHTML = `
+      <div class="ro-cat">Bonusrunde · ${escapeHtml(G.puzzle.c)}</div>
+      <div class="ro-answer">${escapeHtml(G.answer)}</div>
+      <h2>${escapeHtml(title)}</h2>
+      <div class="envelope ${won ? 'won' : ''}"><span>I kuverten lå</span><b>${kr(prize)}</b></div>
+      <div class="standings">${standingsHtml()}</div>
+      <button class="btn primary" id="btnNext">Se slutresultatet</button>`;
+    show(el.roundOverlay);
+    const btn = card.querySelector('#btnNext');
+    btn.focus();
+    btn.addEventListener('click', () => {
+      hide(el.roundOverlay);
+      el.hostess.classList.remove('cheer');
+      gameOver();
+    });
   }
 
   function flashPlayer(cls) {
@@ -678,6 +879,7 @@
   }
   function onLetter(L) {
     if (!G || cur().cpu || G.used.has(L)) return;
+    if (G.phase === 'bonus-pick') { bonusPick(L); return; }
     if (G.phase === 'consonant' && !VOWELS.includes(L)) run(guessLetter(L, 'consonant'));
     else if (G.phase === 'vowel' && VOWELS.includes(L)) run(guessLetter(L, 'vowel'));
   }
@@ -685,7 +887,12 @@
     if (!humanCan('turn')) return;
     G.phase = 'solving';
     updateUI();
-    // vis mønster
+    onSolvePattern();
+    el.solveInput.value = '';
+    show(el.solveOverlay);
+    setTimeout(() => el.solveInput.focus(), 50);
+  }
+  function onSolvePattern() {
     let k = 0;
     el.solvePattern.innerHTML = [...G.answer].map((ch) => {
       if (ch === ' ') return '<span class="sp"></span>';
@@ -693,17 +900,16 @@
       const c = G.cells[k++];
       return c.open ? `<span class="ch open">${ch}</span>` : '<span class="ch"></span>';
     }).join('');
-    el.solveInput.value = '';
-    show(el.solveOverlay);
-    setTimeout(() => el.solveInput.focus(), 50);
   }
   function submitSolve() {
     const v = el.solveInput.value.trim();
     if (!v) { el.solveInput.focus(); return; }
+    if (G && G.phase === 'bonus-solve') { if (G.bonus.submit) G.bonus.submit(v); return; }
     hide(el.solveOverlay);
     run(doSolve(v.toUpperCase()));
   }
   function cancelSolve() {
+    if (G && G.phase === 'bonus-solve') return;
     hide(el.solveOverlay);
     if (G && G.phase === 'solving') { G.phase = 'turn'; updateUI(); }
   }
@@ -746,6 +952,7 @@
   bindSeg('lvl0', () => settings.levels[0], (v) => { settings.levels[0] = +v; });
   bindSeg('lvl1', () => settings.levels[1], (v) => { settings.levels[1] = +v; });
   bindSeg('rounds', () => settings.rounds, (v) => { settings.rounds = +v; });
+  bindSeg('bonus', () => (settings.bonus ? '1' : '0'), (v) => { settings.bonus = v === '1'; });
   bindSeg('animate', () => (settings.animate ? '1' : '0'), (v) => { settings.animate = v === '1'; refreshToggles(); });
   const nameInput = $('#nameInput');
   nameInput.value = settings.name;
@@ -782,6 +989,8 @@
     if (G && G.phase !== 'over' && !confirm('Vil du afslutte det igangværende spil?')) return;
     if (G) G.token = Symbol('aborted');
     Sound.stopIntro();
+    el.solveTimer.hidden = true;
+    $('#solveCancel').hidden = false;
     hide(el.roundOverlay);
     hide(el.solveOverlay);
     openStart();
