@@ -277,10 +277,10 @@
   // ---------- Værtinden ----------
   function homeX() {
     const tile = el.board.firstElementChild ? el.board.firstElementChild.getBoundingClientRect().width : 44;
-    return 1.0 * tile + 4 - hostess.centerOffset();
+    return 1.2 * tile + 2 - hostess.centerOffset();
   }
   function hostessHome(instant) {
-    if (instant) { hostess.place(homeX()); hostess.face('front'); hostess.setMode('idle'); return; }
+    if (instant) { hostess.place(homeX()); hostess.face('front', true); hostess.setMode('idle'); return; }
     hostess.walkTo(homeX()).then((ok) => { if (ok) { hostess.face('front'); hostess.setMode('idle'); } });
   }
   function hostessCheer() {
@@ -293,7 +293,7 @@
     const wr = el.boardWrap.getBoundingClientRect();
     const r = cellEl.getBoundingClientRect();
     const cx = r.left - wr.left - el.boardWrap.clientLeft + r.width / 2;
-    const target = cx - hostess.centerOffset() - hostess.reachOffset();
+    const target = cx - hostess.centerOffset() - hostess.reachOffset(r);
     if (hostess.mode === 'wave' || hostess.mode === 'cheer') hostess.setMode('idle');
     await hostess.walkTo(target);
     await hostess.face('back');
