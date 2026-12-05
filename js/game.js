@@ -1050,7 +1050,13 @@
 
   function refreshToggles() {
     const safe = !!(G && G.safe);
-    const setSw = (id, on) => { const b = $(id); b.classList.toggle('on', on); b.setAttribute('aria-pressed', String(on)); };
+    const setSw = (id, on) => {
+      const input = $(id);
+      input.checked = on;
+      const label = input.closest('.switch');
+      label.classList.toggle('on', on);
+      label.querySelector('.sw-state').textContent = on ? 'TIL' : 'FRA';
+    };
     setSw('#menuSafe', safe);
     setSw('#menuAnim', settings.animate);
     setSw('#menuSound', settings.sound);
@@ -1066,18 +1072,29 @@
   const gameRunning = () => G && G.players && G.round > 0 && G.phase !== 'over' && el.startOverlay.hidden;
   function openMenu() {
     $('#menuSafe').disabled = !gameRunning();
+    $('#menuSafe').closest('.switch').classList.toggle('disabled', !gameRunning());
     refreshToggles();
     show(el.menuOverlay);
     setTimeout(() => $('#menuResume').focus(), 50);
   }
   function closeMenu() { hide(el.menuOverlay); }
-  $('#menuSafe').addEventListener('click', () => {
-    if (!gameRunning()) return;
-    G.safe = !G.safe;
+  // Kontakterne er rigtige afkrydsningsfelter: deres egen tilstand er sandheden
+  $('#menuSafe').addEventListener('change', (e) => {
+    if (gameRunning()) G.safe = e.target.checked;
     refreshToggles();
   });
-  $('#menuAnim').addEventListener('click', () => { settings.animate = !settings.animate; saveSettings(); refreshToggles(); });
-  $('#menuSound').addEventListener('click', () => { el.btnSound.click(); });
+  $('#menuAnim').addEventListener('change', (e) => {
+    settings.animate = e.target.checked;
+    saveSettings();
+    refreshToggles();
+  });
+  $('#menuSound').addEventListener('change', (e) => {
+    settings.sound = e.target.checked;
+    Sound.enabled = settings.sound;
+    if (!settings.sound) Sound.stopIntro();
+    saveSettings();
+    refreshToggles();
+  });
   $('#menuResume').addEventListener('click', closeMenu);
   el.menuOverlay.addEventListener('click', (e) => { if (e.target === el.menuOverlay) closeMenu(); });
   $('#menuQuit').addEventListener('click', () => {

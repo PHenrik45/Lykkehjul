@@ -15,6 +15,9 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
+      - name: Sæt versionsnummer på CSS/JS (så browsere henter nye filer)
+        run: sed -i "s/__VERSION__/${GITHUB_SHA::8}/g" index.html
+
       - name: Deploy via FTP
         uses: SamKirkland/FTP-Deploy-Action@v4.3.6
         with:
