@@ -380,6 +380,7 @@
   }
 
   async function doSpin() {
+    Sound.stopIntro(true);
     const p = cur();
     G.phase = 'spinning';
     updateUI();
@@ -773,6 +774,7 @@
   el.btnSound.addEventListener('click', () => {
     settings.sound = !settings.sound;
     Sound.enabled = settings.sound;
+    if (!settings.sound) Sound.stopIntro();
     saveSettings();
     refreshToggles();
   });

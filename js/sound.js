@@ -59,7 +59,7 @@ window.Sound = {
   // ---------- Intro-musik ----------
   // Sæt til fx 'audio/intro.mp3' for at bruge jeres egen lydfil (som I har rettighederne til).
   // Er den null, spilles spillets egen syntetiske jingle.
-  INTRO_FILE: null,
+  INTRO_FILE: 'audio/intro.mp3',
 
   playIntro() {
     if (!this.enabled) return;
@@ -76,8 +76,19 @@ window.Sound = {
     this.intro();
   },
 
-  stopIntro() {
-    if (this.introAudio) { this.introAudio.pause(); this.introAudio = null; }
+  // Stop intro-musikken – blidt udtonet hvis fade er sand
+  stopIntro(fade = false) {
+    const a = this.introAudio;
+    if (!a) return;
+    this.introAudio = null;
+    if (!fade || a.paused) { a.pause(); return; }
+    const start = a.volume, steps = 15;
+    let i = 0;
+    const id = setInterval(() => {
+      i++;
+      a.volume = Math.max(0, start * (1 - i / steps));
+      if (i >= steps) { clearInterval(id); a.pause(); }
+    }, 80);
   },
 
   noise() {
