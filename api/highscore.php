@@ -2,8 +2,7 @@
 // Highscoreliste for Ordhjulet
 //   GET  api/highscore.php            -> {"ok":true,"list":[{id,navn,beloeb,created}, ...]} (top 10)
 //   POST api/highscore.php {navn,beloeb} -> {"ok":true,"id":..,"rank":..,"list":[...]}
-// Databaseoplysninger ligger i api/config.php, som skrives af deploy-workflowet ud fra
-// GitHub-secrets (DB_HOST, DB_NAME, DB_USER, DB_PASSWORD) og aldrig ligger i git.
+// Databaseoplysningerne læses fra config.php på webhotellet (ligger aldrig i git), se nedenfor.
 
 header('Content-Type: application/json; charset=utf-8');
 header('Cache-Control: no-store');
@@ -15,13 +14,41 @@ function svar($code, $data) {
     exit;
 }
 
-$cfgFile = __DIR__ . '/config.php';
-if (!is_file($cfgFile)) svar(503, ['ok' => false, 'fejl' => 'Highscorelisten er ikke sat op endnu.']);
-$cfg = require $cfgFile;
-if (!is_array($cfg) || empty($cfg['dsn'])) svar(503, ['ok' => false, 'fejl' => 'Highscorelisten er ikke sat op endnu.']);
+// Find konfigurationen: api/config.php (skrevet af deploy) eller jeres egen config.php
+// i spillets mappe eller en af mapperne over den (gerne uden for webroden).
+// Understøtter jeres skabelon: ['db' => [host, user, password, database, charset], 'tables' => ['Highscore' => '...']]
+$cfg = null;
+$dir = __DIR__;
+for ($i = 0; $i < 5 && !$cfg; $i++) {
+    $f = $dir . '/config.php';
+    if (is_file($f)) {
+        $c = include $f;
+        if (is_array($c) && (!empty($c['dsn']) || !empty($c['db']))) $cfg = $c;
+    }
+    $op = dirname($dir);
+    if ($op === $dir) break;
+    $dir = $op;
+}
+if (!$cfg) svar(503, ['ok' => false, 'fejl' => 'Highscorelisten er ikke sat op endnu.']);
+
+if (!empty($cfg['db'])) {
+    $d = $cfg['db'];
+    $dsn = $d['dsn'] ?? sprintf('mysql:host=%s;%sdbname=%s;charset=%s',
+        $d['host'] ?? 'localhost', !empty($d['port']) ? 'port=' . (int)$d['port'] . ';' : '',
+        $d['database'] ?? '', $d['charset'] ?? 'utf8mb4');
+    $user = $d['user'] ?? null;
+    $pass = $d['password'] ?? null;
+    $TABEL = $cfg['tables']['Highscore'] ?? 'Highscore';
+} else {
+    $dsn = $cfg['dsn'];
+    $user = $cfg['user'] ?? null;
+    $pass = $cfg['pass'] ?? null;
+    $TABEL = $cfg['table'] ?? 'Highscore';
+}
+if (!preg_match('/^[A-Za-z0-9_]+$/', $TABEL)) svar(500, ['ok' => false, 'fejl' => 'Ugyldigt tabelnavn i config.php.']);
 
 try {
-    $db = new PDO($cfg['dsn'], $cfg['user'] ?? null, $cfg['pass'] ?? null, [
+    $db = new PDO($dsn, $user, $pass, [
         PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION,
         PDO::ATTR_DEFAULT_FETCH_MODE => PDO::FETCH_ASSOC,
         PDO::ATTR_EMULATE_PREPARES => false,
@@ -29,7 +56,6 @@ try {
 } catch (Exception $e) {
     svar(503, ['ok' => false, 'fejl' => 'Kunne ikke forbinde til databasen.']);
 }
-$TABEL = $cfg['table'] ?? 'Highscore';
 const TOP = 10;
 const MAKS_BELOEB = 5000000;
 
