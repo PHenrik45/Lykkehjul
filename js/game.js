@@ -109,6 +109,7 @@
     solveTimer: $('#solveTimer'),
   };
 
+  el.hostess.innerHTML = window.HOSTESS_SVG || '';
   const wheel = new Wheel($('#wheel'), SEGMENTS);
   wheel.onTick = () => {
     Sound.tick();
@@ -258,32 +259,58 @@
       el.hostess.classList.remove('reach');
       await wait(110);
     }
+    await wait(150);
+    setPose('front');
+    el.hostess.classList.add('wave');
+    await wait(900);
+    el.hostess.classList.remove('wave');
   }
 
   // ---------- Værtinden ----------
   function hostessX() {
     return parseFloat(el.hostess.style.left) || 0;
   }
+  // Skift stilling: 'front' (ansigt), 'back' (vender bogstaver) eller 'side' (går)
+  function setPose(pose, { faceLeft = false, instant = false } = {}) {
+    const h = el.hostess;
+    h.classList.toggle('face-left', pose === 'side' && faceLeft);
+    if (h.classList.contains(`pose-${pose}`)) return;
+    h.classList.remove('pose-front', 'pose-back', 'pose-side');
+    h.classList.add(`pose-${pose}`);
+    if (!instant) {
+      h.classList.remove('turning');
+      void h.offsetWidth;
+      h.classList.add('turning');
+      clearTimeout(setPose.t);
+      setPose.t = setTimeout(() => h.classList.remove('turning'), 280);
+    }
+  }
   function hostessHome(instant) {
-    const x = -el.hostess.offsetWidth * 0.15;
+    const x = -el.hostess.offsetWidth * 0.12;
     el.hostess.style.transition = instant ? 'none' : 'left 700ms ease-in-out';
     el.hostess.style.left = `${x}px`;
-    el.hostess.classList.remove('reach', 'cheer', 'walking');
+    el.hostess.classList.remove('reach', 'cheer', 'walking', 'wave');
+    setPose('front', { instant });
   }
   async function hostessGoTo(cellEl) {
     const wr = el.boardWrap.getBoundingClientRect();
     const r = cellEl.getBoundingClientRect();
     const cx = r.left - wr.left - el.boardWrap.clientLeft + r.width / 2;
     const w = el.hostess.offsetWidth;
-    const target = cx - w * 0.71;
-    const dist = Math.abs(target - hostessX());
-    const dur = Math.min(1100, Math.max(160, dist * 2.4));
-    if (dist < 2) return;
+    const target = cx - w * 0.634; // hånden over højre skulder, når hun rækker op
+    const from = hostessX();
+    const dist = Math.abs(target - from);
+    el.hostess.classList.remove('wave');
+    if (dist < 2) { setPose('back'); await wait(150); return; }
+    const dur = Math.min(1500, Math.max(300, dist * 3));
+    setPose('side', { faceLeft: target < from });
     el.hostess.classList.add('walking');
-    el.hostess.style.transition = `left ${dur}ms ease-in-out`;
+    el.hostess.style.transition = `left ${dur}ms linear`;
     el.hostess.style.left = `${target}px`;
     await wait(dur);
     el.hostess.classList.remove('walking');
+    setPose('back');
+    await wait(180);
   }
 
   // ---------- Tastatur ----------
@@ -505,7 +532,7 @@
     setMessage(`${p.name} løste opgaven!`, 'good');
     const rest = G.cells.filter((c) => !c.open);
     run(revealCells(rest, { fast: true }));
-    el.hostess.classList.add('cheer');
+    setPose('front'); el.hostess.classList.remove('reach', 'walking'); el.hostess.classList.add('cheer');
     Confetti.burst();
     p.total += win;
     updateUI();
@@ -751,7 +778,7 @@
       p.total += prize;
       Sound.solved();
       Confetti.burst();
-      el.hostess.classList.add('cheer');
+      setPose('front'); el.hostess.classList.remove('reach', 'walking'); el.hostess.classList.add('cheer');
       setMessage(`${p.name} løste bonusopgaven!`, 'good');
     } else {
       Sound.bankrupt();
