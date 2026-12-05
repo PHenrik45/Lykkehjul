@@ -226,10 +226,10 @@ button { font-family: inherit; }
 
 /* ---------- Tavle ---------- */
 .board-wrap {
-  --tile: min(54px, calc((100cqw - 54px - 13 * var(--gap)) / 15.2));
+  --tile: min(54px, calc((100cqw - 54px - 13 * var(--gap)) / 15.9));
   position: relative;
   align-self: center;
-  padding: 14px 14px calc(var(--tile) * 1.05) calc(var(--tile) * 1.2 + 14px);
+  padding: 14px 14px calc(var(--tile) * 1.05) calc(var(--tile) * 1.9 + 14px);
   border-radius: 18px;
   background:
     linear-gradient(180deg, #2a1d6b 0%, #120a38 100%);
@@ -301,12 +301,12 @@ button { font-family: inherit; }
 .cell.open .tile { transform: rotateY(180deg); }
 .cell.punct .tile { transition: none; }
 
-/* ---------- Værtinde (tegnes på canvas af js/hostess.js) ---------- */
+/* ---------- Værtinde (fotos tegnet på canvas af js/hostess.js) ---------- */
 .hostess {
   position: absolute;
   bottom: 0;
   left: 0;
-  width: calc(var(--tile) * 2.8);
+  width: calc(var(--tile) * 3.3);
   height: calc(var(--tile) * 5.9);
   z-index: 3;
   pointer-events: none;
