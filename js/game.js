@@ -9,7 +9,8 @@
   const VOWEL_PRICE = 250;
   const SOLVE_BONUS = 500;
   const SOLO_MISTAKES = 5;
-  const BONUS_GIVEN = ['R', 'S', 'T', 'L', 'N', 'E'];
+  const BONUS_CONS = 5;
+  const BONUS_VOWELS = 2;
   const BONUS_TIME = 15; // sekunder
   const BONUS_PRIZES = [10000, 15000, 20000, 25000, 30000, 40000, 50000, 75000, 100000];
   const LEVELS = ['Let', 'Mellem', 'Svær'];
@@ -101,7 +102,6 @@
     startOverlay: $('#startOverlay'),
     roundOverlay: $('#roundOverlay'),
     solveOverlay: $('#solveOverlay'),
-    solveInput: $('#solveInput'),
     solvePattern: $('#solvePattern'),
     solveTimer: $('#solveTimer'),
   };
@@ -582,8 +582,8 @@
     if (!G.bonus) return null;
     const cons = G.bonus.picks.filter((l) => !VOWELS.includes(l)).length;
     const vow = G.bonus.picks.length - cons;
-    if (cons < 3) return 'cons';
-    if (vow < 1) return 'vowel';
+    if (cons < BONUS_CONS) return 'cons';
+    if (vow < BONUS_VOWELS) return 'vowel';
     return null;
   }
 
@@ -591,7 +591,7 @@
     const sorted = [...G.players].sort((a, b) => b.total - a.total);
     const player = sorted[0];
     G.cur = G.players.indexOf(player);
-    const pz = pickPuzzle((p) => p.a.replace(/[^A-ZÆØÅ]/g, '').length >= 8);
+    const pz = pickPuzzle((p) => p.a.replace(/[^A-ZÆØÅ]/g, '').length >= 10);
     G.puzzle = pz;
     G.answer = pz.a;
     G.layout = layoutPuzzle(pz.a);
@@ -611,16 +611,10 @@
     Sound.start();
     setMessage(`Bonusrunde for ${player.name}! Kategorien er «${pz.c}»`, 'good');
     await wait(2200);
-    setMessage(`Vi giver jer ${BONUS_GIVEN.join(', ')}`);
-    await wait(1200);
-    BONUS_GIVEN.forEach((L) => { G.used.add(L); markKey(L, G.cells.some((c) => c.ch === L) ? 'hit' : 'miss'); });
-    updateUI();
-    await revealCells(G.cells.filter((c) => BONUS_GIVEN.includes(c.ch)), { fast: true });
-    await wait(600);
     G.phase = 'bonus-pick';
     updateUI();
     if (player.cpu) return cpuBonus();
-    setMessage('Vælg 3 konsonanter …');
+    setMessage(`Vælg ${BONUS_CONS} konsonanter og ${BONUS_VOWELS} vokaler – start med konsonanterne`);
   }
 
   function bonusPick(L) {
@@ -632,8 +626,15 @@
     updateUI();
     const next = bonusNeeds();
     const picked = G.bonus.picks.join(' ');
-    if (next === 'cons') setMessage(`Valgt: ${picked} – vælg ${3 - G.bonus.picks.length} konsonant${3 - G.bonus.picks.length === 1 ? '' : 'er'} mere`);
-    else if (next === 'vowel') setMessage(`Valgt: ${picked} – vælg nu 1 vokal`);
+    const nCons = G.bonus.picks.filter((l) => !VOWELS.includes(l)).length;
+    const nVow = G.bonus.picks.length - nCons;
+    if (next === 'cons') {
+      const n = BONUS_CONS - nCons;
+      setMessage(`Valgt: ${picked} – vælg ${n} konsonant${n === 1 ? '' : 'er'} mere`);
+    } else if (next === 'vowel') {
+      const n = BONUS_VOWELS - nVow;
+      setMessage(`Valgt: ${picked} – vælg ${n === BONUS_VOWELS ? 'nu' : ''} ${n} vokal${n === 1 ? '' : 'er'}${n === BONUS_VOWELS ? '' : ' mere'}`.replace('  ', ' '));
+    }
     else run(bonusReveal());
   }
 
@@ -658,11 +659,11 @@
     const t = G.token;
     setMessage(`Du har ${BONUS_TIME} sekunder – løs opgaven!`);
     onSolvePattern();
-    el.solveInput.value = '';
     el.solveTimer.hidden = false;
     $('#solveCancel').hidden = true;
     show(el.solveOverlay);
-    setTimeout(() => el.solveInput.focus(), 50);
+    focusFirstSlot();
+    setTimeout(focusFirstSlot, 50);
     return new Promise((resolve) => {
       const end = performance.now() + BONUS_TIME * 1000;
       let lastSec = BONUS_TIME + 1;
@@ -688,10 +689,12 @@
         if (isCorrect(v)) finish(true);
         else {
           Sound.buzz();
-          el.solveInput.value = '';
-          el.solveInput.classList.remove('shake');
-          void el.solveInput.offsetWidth;
-          el.solveInput.classList.add('shake');
+          slots().forEach((x) => { x.value = ''; });
+          refreshSolveOk();
+          el.solvePattern.classList.remove('shake');
+          void el.solvePattern.offsetWidth;
+          el.solvePattern.classList.add('shake');
+          focusFirstSlot();
         }
       };
     });
@@ -888,25 +891,81 @@
     G.phase = 'solving';
     updateUI();
     onSolvePattern();
-    el.solveInput.value = '';
     show(el.solveOverlay);
-    setTimeout(() => el.solveInput.focus(), 50);
+    focusFirstSlot();
+    setTimeout(focusFirstSlot, 50);
   }
+
+  // Løs-dialogen: kun de manglende bogstaver kan udfyldes – ét felt pr. bogstav
   function onSolvePattern() {
     let k = 0;
-    el.solvePattern.innerHTML = [...G.answer].map((ch) => {
-      if (ch === ' ') return '<span class="sp"></span>';
+    const words = G.answer.split(' ').map((w) => [...w].map((ch) => {
       if (!isLetter(ch)) return `<span class="ch open">${escapeHtml(ch)}</span>`;
       const c = G.cells[k++];
-      return c.open ? `<span class="ch open">${ch}</span>` : '<span class="ch"></span>';
+      return c.open
+        ? `<span class="ch open">${ch}</span>`
+        : '<input class="ch slot" maxlength="2" autocomplete="off" autocapitalize="characters" spellcheck="false" aria-label="Manglende bogstav">';
+    }).join(''));
+    el.solvePattern.innerHTML = words.map((w) => `<span class="word">${w}</span>`).join('<span class="sp"></span>');
+    el.solvePattern.classList.remove('shake');
+    refreshSolveOk();
+  }
+  const slots = () => [...el.solvePattern.querySelectorAll('.slot')];
+  function focusFirstSlot() {
+    const all = slots();
+    const empty = all.find((x) => !x.value) || all[0];
+    if (empty) empty.focus();
+  }
+  function refreshSolveOk() {
+    $('#solveOk').disabled = slots().some((x) => !x.value);
+  }
+  function readGuess() {
+    const vals = slots().map((x) => x.value);
+    if (vals.some((v) => !v)) return null;
+    let k = 0, j = 0;
+    return [...G.answer].map((ch) => {
+      if (!isLetter(ch)) return ch;
+      return G.cells[k++].open ? ch : vals[j++];
     }).join('');
   }
+  el.solvePattern.addEventListener('input', (e) => {
+    const x = e.target;
+    if (!x.classList.contains('slot')) return;
+    const L = [...x.value.toUpperCase()].filter(isLetter).pop() || '';
+    x.value = L;
+    refreshSolveOk();
+    if (L) {
+      // Videre til næste tomme felt; er alle udfyldt, flyttes fokus til «Løs»,
+      // så ekstra tastetryk ikke overskriver noget
+      const all = slots();
+      const i = all.indexOf(x);
+      const next = all.slice(i + 1).find((y) => !y.value) || all.slice(0, i).find((y) => !y.value);
+      if (next) { next.focus(); next.select(); } else $('#solveOk').focus();
+    }
+  });
+  el.solvePattern.addEventListener('keydown', (e) => {
+    const x = e.target;
+    if (!x.classList.contains('slot')) return;
+    const all = slots();
+    const i = all.indexOf(x);
+    if (e.key === 'Backspace' && !x.value && i > 0) {
+      e.preventDefault();
+      all[i - 1].value = '';
+      all[i - 1].focus();
+      refreshSolveOk();
+    } else if (e.key === 'ArrowLeft' && i > 0) { e.preventDefault(); all[i - 1].focus(); }
+    else if (e.key === 'ArrowRight' && i < all.length - 1) { e.preventDefault(); all[i + 1].focus(); }
+    else if (e.key === 'Enter') { e.preventDefault(); submitSolve(); }
+    else if (e.key === 'Escape') cancelSolve();
+  });
+  el.solvePattern.addEventListener('focusin', (e) => { if (e.target.classList.contains('slot')) e.target.select(); });
+
   function submitSolve() {
-    const v = el.solveInput.value.trim();
-    if (!v) { el.solveInput.focus(); return; }
+    const v = readGuess();
+    if (!v) { focusFirstSlot(); return; }
     if (G && G.phase === 'bonus-solve') { if (G.bonus.submit) G.bonus.submit(v); return; }
     hide(el.solveOverlay);
-    run(doSolve(v.toUpperCase()));
+    run(doSolve(v));
   }
   function cancelSolve() {
     if (G && G.phase === 'bonus-solve') return;
@@ -920,13 +979,26 @@
   el.btnSolve.addEventListener('click', onSolve);
   $('#solveOk').addEventListener('click', submitSolve);
   $('#solveCancel').addEventListener('click', cancelSolve);
-  el.solveInput.addEventListener('keydown', (e) => {
-    if (e.key === 'Enter') submitSolve();
-    if (e.key === 'Escape') cancelSolve();
-  });
 
   document.addEventListener('keydown', (e) => {
     if (!G || e.ctrlKey || e.metaKey || e.altKey) return;
+    if (!el.solveOverlay.hidden && !e.target.classList.contains('slot')) {
+      // Bogstav tastet uden fokus i et felt: sæt det i første tomme felt
+      const L = e.key.toUpperCase();
+      const empty = slots().find((x) => !x.value);
+      if (L.length === 1 && isLetter(L) && empty) {
+        e.preventDefault();
+        empty.value = L;
+        empty.dispatchEvent(new Event('input', { bubbles: true }));
+      } else if (e.key === 'Backspace') {
+        // Tilbage fra «Løs»-knappen: slet sidste udfyldte bogstav
+        e.preventDefault();
+        const filled = slots().filter((x) => x.value);
+        const last = filled[filled.length - 1];
+        if (last) { last.value = ''; last.focus(); refreshSolveOk(); }
+      } else if (e.key === 'Enter' && e.target.id !== 'solveOk') submitSolve();
+      return;
+    }
     if (!el.solveOverlay.hidden || !el.startOverlay.hidden || !el.roundOverlay.hidden) return;
     const k = e.key.toUpperCase();
     if (k.length === 1 && isLetter(k)) { onLetter(k); return; }
