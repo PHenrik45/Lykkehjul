@@ -104,39 +104,59 @@ window.Sound = {
     this.intro();
   },
 
-  // Stop intro-musikken – blidt udtonet hvis fade er sand
-  // Afspil et udsnit af lydfilen (sekund 7–10) når en opgave er løst.
-  // Filen afkodes én gang med Web Audio, så udsnittet starter præcist.
+  // Lyd når en runde er vundet: hele WIN_FILE. Mangler den, bruges sekund 7–10 af
+  // intromusikken, og ellers den indbyggede fanfare. Filerne afkodes én gang med Web Audio.
+  WIN_FILE: 'audio/round-win.mp3',
   SOLVE_CLIP: [7, 10],
-  loadClip() {
-    if (this._clip || !this.INTRO_FILE) return this._clip;
+  _buffers: {},
+  loadBuffer(url) {
+    if (!url) return Promise.resolve(null);
+    if (this._buffers[url]) return this._buffers[url];
     const c = this.ensure();
-    if (!c) return null;
-    this._clip = fetch(this.INTRO_FILE)
+    if (!c) return Promise.resolve(null);
+    this._buffers[url] = fetch(url)
       .then((r) => { if (!r.ok) throw new Error(r.status); return r.arrayBuffer(); })
       .then((b) => new Promise((ok, fail) => c.decodeAudioData(b, ok, fail)))
       .catch(() => null);
-    return this._clip;
+    return this._buffers[url];
   },
-  async solved() {
-    if (!this.enabled) return;
-    this.stopIntro();
-    const buf = await this.loadClip();
-    if (!buf || !this.enabled) { this.fanfare(); return; }
+  loadClip() {
+    this.loadBuffer(this.INTRO_FILE);
+    return this.loadBuffer(this.WIN_FILE);
+  },
+  playBuffer(buf, from = 0, len = buf.duration - from, vol = 0.9) {
     const c = this.ctx;
-    const [from, to] = this.SOLVE_CLIP;
-    const len = to - from;
     const src = c.createBufferSource();
     src.buffer = buf;
     const g = c.createGain();
     const t = c.currentTime;
-    g.gain.setValueAtTime(0.9, t);
-    g.gain.setValueAtTime(0.9, t + len - 0.3);
+    g.gain.setValueAtTime(vol, t);
+    g.gain.setValueAtTime(vol, t + Math.max(0, len - 0.3));
     g.gain.linearRampToValueAtTime(0.0001, t + len);
     src.connect(g).connect(c.destination);
     src.start(t, from, len);
     this.clipSource = src;
+    return src;
   },
+  async solved() {
+    if (!this.enabled) return;
+    this.stopIntro();
+    const win = await this.loadBuffer(this.WIN_FILE);
+    if (!this.enabled) return;
+    if (win) { this.lastSolveSound = 'win-file'; this.playBuffer(win, 0, win.duration, 1); return; }
+    const intro = await this.loadBuffer(this.INTRO_FILE);
+    if (!this.enabled) return;
+    if (intro) {
+      const [from, to] = this.SOLVE_CLIP;
+      this.lastSolveSound = 'intro-clip';
+      this.playBuffer(intro, from, to - from);
+      return;
+    }
+    this.lastSolveSound = 'fanfare';
+    this.fanfare();
+  },
+
+  // Stop intro-musikken – blidt udtonet hvis fade er sand
 
   stopIntro(fade = false) {
     const a = this.introAudio;
