@@ -20,7 +20,7 @@
     <div class="toggles">
       <button class="chip" id="btnAnim" title="Skift mellem at se værten vende bogstaverne eller vende dem med det samme"></button>
       <button class="chip icon" id="btnSound"></button>
-      <span class="chip badge" id="safeBadge" hidden title="Mindre risiko er slået til – kan ændres i menuen">🍀 Mindre risiko</span>
+      <span class="chip badge" id="safeBadge" hidden title="Risikoen er sat ned – kan ændres i menuen">🍀 Mindre risiko</span>
       <button class="chip" id="btnMenu">Menu</button>
     </div>
   </header>
@@ -119,6 +119,7 @@
       </div>
 
       <button class="btn primary big wide" id="btnStart">Start spillet</button>
+      <button class="btn wide hs-open" id="btnHighscore">🏆 Highscoreliste</button>
 
       <details class="rules">
         <summary>Sådan spiller du</summary>
@@ -128,7 +129,8 @@
           <li>Rammer du <b>FALLIT</b>, mister du rundens penge. <b>MIST TUR</b> giver turen videre.</li>
           <li>Gætter du forkert, går turen videre. Løser du opgaven, vinder du rundens penge + 500 kr i bonus.</li>
           <li>Spiller du alene, har du 5 fejl pr. runde.</li>
-          <li>Under spillet kan du i <b>Menu</b> slå <b>🍀 Mindre risiko</b> til, så du sjældnere rammer FALLIT og MIST TUR (gælder kun dig, ikke computerne). Den starter altid slået fra.</li>
+          <li>Under spillet kan du i <b>Menu</b> vælge <b>🍀 Mindre risiko</b> (sjældnere FALLIT og MIST TUR) eller <b>🛡️ Ingen risiko</b> (aldrig FALLIT eller MIST TUR). Det gælder kun dig, ikke computerne, og starter altid på Normal.</li>
+          <li>Når der ikke er flere konsonanter tilbage, ringer klokken 🔔 – så kan du kun købe vokaler eller løse opgaven.</li>
           <li><b>Bonusrunde:</b> Vinderen vælger 5 konsonanter og 2 vokaler og har 15 sekunder til at løse opgaven. Gevinsten ligger i en kuvert.</li>
           <li>Når du løser en opgave, udfylder du kun de manglende bogstaver.</li>
           <li>Tastatur: bogstavtaster vælger bogstaver, mellemrum/Enter drejer hjulet.</li>
@@ -141,13 +143,13 @@
   <div class="overlay" id="menuOverlay" hidden>
     <div class="card menu">
       <h2>Menu</h2>
-      <div class="sw-row">
-        <label class="switch" for="menuSafe">
-          <input type="checkbox" id="menuSafe">
-          <span class="knob" aria-hidden="true"></span>
-          <span class="sw-text"><b>🍀 Mindre risiko</b><small>Rammer sjældnere FALLIT og MIST TUR. Gælder kun dig og starter altid slået fra.</small></span>
-          <span class="sw-state" aria-hidden="true">FRA</span>
-        </label>
+      <div class="sw-row host-row" id="menuRiskRow">
+        <span class="sw-text"><b>Risiko på hjulet</b><small>Gælder kun dig og starter altid på Normal. Kan kun ændres under et spil.</small></span>
+        <div class="seg small" data-seg="menuRisk">
+          <button data-v="0">Normal</button>
+          <button data-v="1">🍀 Mindre</button>
+          <button data-v="2">🛡️ Ingen</button>
+        </div>
       </div>
       <div class="sw-row host-row">
         <span class="sw-text"><b>Vært</b><small>Vælg hvem der vender bogstaverne.</small></span>
@@ -176,6 +178,15 @@
         <button class="btn primary" id="menuResume">Fortsæt spillet</button>
         <button class="btn" id="menuQuit">Afslut spillet</button>
       </div>
+    </div>
+  </div>
+
+  <!-- Highscoreliste -->
+  <div class="overlay" id="hsOverlay" hidden>
+    <div class="card hs-card">
+      <h2>🏆 Highscoreliste</h2>
+      <div class="hs-list" id="hsList"></div>
+      <div class="row-btns"><button class="btn primary" id="hsClose">Luk</button></div>
     </div>
   </div>
 

@@ -10,7 +10,9 @@
   const SOLVE_BONUS = 500;
   const SOLO_MISTAKES = 5;
   const BONUS_CONS = 5;
-  const SAFE_AVOID = 0.75; // «Mindre risiko»: 75 % af FALLIT/MIST TUR-udfald drejes om
+  // Risiko for spilleren: 0 = normal, 1 = «Mindre risiko» (75 % af FALLIT/MIST TUR drejes om), 2 = «Ingen risiko»
+  const RISK_AVOID = [0, 0.75, 1];
+  const RISK_TEXT = ['', '🍀 Mindre risiko', '🛡️ Ingen risiko'];
   const BONUS_VOWELS = 2;
   const BONUS_TIME = 15; // sekunder
   const BONUS_PRIZES = [10000, 15000, 20000, 25000, 30000, 40000, 50000, 75000, 100000];
@@ -156,7 +158,7 @@
       mistakes: 0,
       cells: [],
       bonus: null,
-      safe: false, // «Mindre risiko» starter altid slået fra
+      risk: 0, // starter altid med normal risiko
     };
     refreshToggles();
     hide(el.startOverlay);
@@ -412,7 +414,7 @@
     updateUI();
     setMessage(`${p.name} drejer hjulet …`);
     const t = G.token;
-    const seg = await wheel.spin({ avoid: !p.cpu && G.safe ? SAFE_AVOID : 0 });
+    const seg = await wheel.spin({ avoid: !p.cpu ? RISK_AVOID[G.risk || 0] : 0 });
     alive(t);
     if (seg.type === 'bankrupt') {
       Sound.bankrupt();
@@ -470,6 +472,12 @@
     updateUI();
     await revealCells(cells);
     if (allOpen()) return roundWon(G.cur);
+    if (kind === 'consonant' && remaining(CONSONANTS).length === 0) {
+      // ingen konsonanter tilbage: klokken ringer, nu kan der kun købes vokaler eller løses
+      Sound.bell(4);
+      setMessage('🔔 Der er ikke flere konsonanter – køb en vokal eller løs opgaven!', 'good');
+      await wait(1900);
+    }
     await wait(400);
     return beginTurn();
   }
@@ -584,18 +592,82 @@
     if (G.players.length === 1) title = `Du vandt ${kr(winner.total)}!`;
     else if (sorted[1] && sorted[1].total === winner.total) title = 'Uafgjort!';
     else title = youWon ? 'Tillykke – du vandt!' : `${winner.name} vinder spillet`;
+    const me = G.players.find((p) => !p.cpu);
+    const canSave = me && me.total > 0;
     card.innerHTML = `
       <div class="ro-cat">Slutresultat</div>
       <h2 class="big">${escapeHtml(title)}</h2>
       <div class="standings">${standingsHtml()}</div>
+      ${canSave ? `<div class="hs-save">
+        <div class="hs-save-t">Gem dine ${kr(me.total)} på highscorelisten</div>
+        <div class="hs-save-row"><input id="hsName" maxlength="20" autocomplete="off" aria-label="Navn til highscorelisten" value="${escapeHtml(me.name === 'Dig' ? '' : me.name)}" placeholder="Dit navn">
+        <button class="btn gold" id="hsSave">Gem</button></div>
+        <div class="hs-msg" id="hsMsg"></div>
+      </div>` : ''}
+      <div class="hs-list small" id="hsInline"></div>
       <div class="row-btns"><button class="btn primary" id="btnAgain">Spil igen</button>
       <button class="btn" id="btnSettings">Indstillinger</button></div>`;
     show(el.roundOverlay);
+    const inline = card.querySelector('#hsInline');
+    loadHighscores(inline);
+    if (canSave) {
+      const btn = card.querySelector('#hsSave'), input = card.querySelector('#hsName'), msg = card.querySelector('#hsMsg');
+      const save = async () => {
+        const navn = input.value.trim();
+        if (!navn) { msg.textContent = 'Skriv dit navn først.'; msg.className = 'hs-msg bad'; input.focus(); return; }
+        btn.disabled = true; input.disabled = true;
+        msg.textContent = 'Gemmer …'; msg.className = 'hs-msg';
+        const r = await hsRequest({ navn, beloeb: me.total });
+        if (r.ok) {
+          msg.textContent = r.rank <= 10 ? `Du kom ind som nr. ${r.rank} på listen! 🎉` : `Gemt – du blev nr. ${r.rank}.`;
+          msg.className = 'hs-msg good';
+          renderHighscores(inline, r.list, r.id);
+          if (navn !== settings.name) { settings.name = navn; saveSettings(); nameInput.value = navn; }
+        } else {
+          msg.textContent = r.fejl; msg.className = 'hs-msg bad';
+          btn.disabled = false; input.disabled = false;
+        }
+      };
+      btn.addEventListener('click', save);
+      input.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); save(); } });
+    }
     if (youWon) { Sound.fanfare(); Confetti.burst(); Confetti.burst(); }
     setMessage('Tak for spillet!');
     card.querySelector('#btnAgain').addEventListener('click', newGame);
     card.querySelector('#btnSettings').addEventListener('click', () => { hide(el.roundOverlay); openStart(); });
   }
+
+  // ---------- Highscoreliste (api/highscore.php på webhotellet) ----------
+  const HS_URL = 'api/highscore.php';
+  async function hsRequest(body) {
+    try {
+      const res = await fetch(HS_URL, body
+        ? { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }
+        : { cache: 'no-store' });
+      const data = await res.json().catch(() => null);
+      if (data && typeof data.ok === 'boolean') return data.ok ? data : { ok: false, fejl: data.fejl || 'Ukendt fejl.' };
+      return { ok: false, fejl: 'Highscorelisten kan ikke nås lige nu.' };
+    } catch (e) {
+      return { ok: false, fejl: 'Highscorelisten kan ikke nås lige nu.' };
+    }
+  }
+  function renderHighscores(box, list, mark) {
+    if (!list.length) { box.innerHTML = '<p class="hs-empty">Listen er tom – bliv den første!</p>'; return; }
+    const dato = (c) => { const d = new Date(String(c).replace(' ', 'T')); return isNaN(d) ? '' : d.toLocaleDateString('da-DK'); };
+    box.innerHTML = `<ol>${list.map((r, i) => `
+      <li class="${r.id === mark ? 'me' : ''}"><span class="hs-rank">${i < 3 ? ['🥇', '🥈', '🥉'][i] : i + 1}</span>
+        <span class="hs-name">${escapeHtml(r.navn)}</span><span class="hs-date">${dato(r.created)}</span>
+        <b class="hs-amt">${kr(r.beloeb)}</b></li>`).join('')}</ol>`;
+  }
+  async function loadHighscores(box) {
+    box.innerHTML = '<p class="hs-empty">Henter highscorelisten …</p>';
+    const r = await hsRequest();
+    if (r.ok) renderHighscores(box, r.list);
+    else box.innerHTML = `<p class="hs-empty">${escapeHtml(r.fejl)}</p>`;
+  }
+  const hsOverlay = $('#hsOverlay');
+  $('#btnHighscore').addEventListener('click', () => { show(hsOverlay); loadHighscores($('#hsList')); setTimeout(() => $('#hsClose').focus(), 50); });
+  $('#hsClose').addEventListener('click', () => hide(hsOverlay));
 
   // ---------- Bonusrunde ----------
   function bonusNeeds() {
@@ -1020,6 +1092,7 @@
       return;
     }
     if (!el.menuOverlay.hidden) { if (e.key === 'Escape') closeMenu(); return; }
+    if (!hsOverlay.hidden) { if (e.key === 'Escape') hide(hsOverlay); return; }
     if (!el.solveOverlay.hidden || !el.startOverlay.hidden || !el.roundOverlay.hidden) return;
     const k = e.key.toUpperCase();
     if (k.length === 1 && isLetter(k)) { onLetter(k); return; }
@@ -1073,7 +1146,7 @@
   nameInput.addEventListener('keydown', (e) => { if (e.key === 'Enter') $('#btnStart').click(); });
 
   function refreshToggles() {
-    const safe = !!(G && G.safe);
+    const risk = (G && G.risk) || 0;
     const setSw = (id, on) => {
       const input = $(id);
       input.checked = on;
@@ -1081,10 +1154,11 @@
       label.classList.toggle('on', on);
       label.querySelector('.sw-state').textContent = on ? 'TIL' : 'FRA';
     };
-    setSw('#menuSafe', safe);
+    document.querySelectorAll('[data-seg="menuRisk"] button').forEach((b) => b.classList.toggle('on', +b.dataset.v === risk));
     setSw('#menuAnim', settings.animate);
     setSw('#menuSound', settings.sound);
-    el.safeBadge.hidden = !safe;
+    el.safeBadge.hidden = !risk;
+    el.safeBadge.textContent = RISK_TEXT[risk];
     el.btnAnim.textContent = settings.animate ? 'Værten vender' : 'Vend med det samme';
     el.btnAnim.classList.toggle('off', !settings.animate);
     el.btnSound.textContent = settings.sound ? '🔊' : '🔇';
@@ -1095,18 +1169,17 @@
   // ---------- Menu under spillet ----------
   const gameRunning = () => G && G.players && G.round > 0 && G.phase !== 'over' && el.startOverlay.hidden;
   function openMenu() {
-    $('#menuSafe').disabled = !gameRunning();
-    $('#menuSafe').closest('.switch').classList.toggle('disabled', !gameRunning());
+    $('#menuRiskRow').classList.toggle('disabled', !gameRunning());
     refreshToggles();
     show(el.menuOverlay);
     setTimeout(() => $('#menuResume').focus(), 50);
   }
   function closeMenu() { hide(el.menuOverlay); }
   // Kontakterne er rigtige afkrydsningsfelter: deres egen tilstand er sandheden
-  $('#menuSafe').addEventListener('change', (e) => {
-    if (gameRunning()) G.safe = e.target.checked;
+  document.querySelectorAll('[data-seg="menuRisk"] button').forEach((b) => b.addEventListener('click', () => {
+    if (gameRunning()) G.risk = +b.dataset.v;
     refreshToggles();
-  });
+  }));
   $('#menuAnim').addEventListener('change', (e) => {
     settings.animate = e.target.checked;
     saveSettings();
@@ -1139,7 +1212,7 @@
     quitToStart();
   });
   function quitToStart() {
-    if (G) { G.token = Symbol('aborted'); G.safe = false; }
+    if (G) { G.token = Symbol('aborted'); G.risk = 0; }
     refreshToggles();
     Sound.stopIntro();
     el.solveTimer.hidden = true;

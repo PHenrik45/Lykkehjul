@@ -238,7 +238,7 @@
       const one = () => (2.8 + Math.random() * 1.7) * TAU + Math.random() * TAU;
       let extra = one();
       if (this.segs[this.indexAt(start + extra)].type !== 'value' && Math.random() < avoid) {
-        for (let i = 0; i < 20; i++) {
+        for (let i = 0; i < (avoid >= 1 ? 500 : 20); i++) {
           extra = one();
           if (this.segs[this.indexAt(start + extra)].type === 'value') break;
         }
@@ -246,7 +246,7 @@
       return extra;
     }
 
-    // avoid: sandsynlighed (0–1) for at et udfald på FALLIT/MIST TUR bliver drejet om
+    // avoid: sandsynlighed (0–1) for at et udfald på FALLIT/MIST TUR bliver drejet om (1 = aldrig)
     spin({ avoid = 0 } = {}) {
       if (this.spinning) return Promise.resolve(null);
       this.spinning = true;
