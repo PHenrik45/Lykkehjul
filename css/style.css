@@ -531,13 +531,22 @@ body.human-turn #btnSpin:not(:disabled) { animation: glow 1.4s ease-in-out infin
 .menu h2 { margin: 0 0 14px; text-align: center; }
 .menu .row-btns { margin-top: 18px; }
 .switch {
+  position: relative; user-select: none; -webkit-user-select: none; touch-action: manipulation;
   display: flex; align-items: center; gap: 14px; width: 100%; text-align: left;
   border: 1px solid var(--panel-border); background: var(--panel); color: var(--text);
   border-radius: 14px; padding: 12px 14px; margin-bottom: 10px; cursor: pointer; font: inherit;
   transition: background 0.2s, border-color 0.2s;
 }
-.switch:hover:not(:disabled) { background: rgba(255, 255, 255, 0.1); }
-.switch:disabled { opacity: 0.4; cursor: default; }
+.switch:hover:not(.disabled) { background: rgba(255, 255, 255, 0.1); }
+.switch.disabled { opacity: 0.4; cursor: default; }
+.switch input {
+  position: absolute; opacity: 0; width: 1px; height: 1px; margin: 0; pointer-events: none;
+}
+.switch input:focus-visible ~ .knob { box-shadow: 0 0 0 3px var(--gold); }
+.switch .knob, .switch .sw-text, .switch .sw-state { pointer-events: none; }
+.sw-text { flex: 1; }
+.sw-state { flex: none; font-size: 12px; font-weight: 700; letter-spacing: 1px; color: var(--muted); }
+.switch.on .sw-state { color: var(--good); }
 .switch .knob {
   width: 44px; height: 26px; border-radius: 999px; background: rgba(255, 255, 255, 0.18);
   position: relative; flex: none; transition: background 0.2s;

@@ -8,7 +8,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@400;500;600;700&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="css/style.css">
+  <link rel="stylesheet" href="css/style.css?v=__VERSION__">
   <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><circle cx='50' cy='50' r='46' fill='%23ffd23f'/><path d='M50 4 A46 46 0 0 1 96 50 L50 50Z' fill='%23e8364f'/><path d='M50 96 A46 46 0 0 1 4 50 L50 50Z' fill='%231fa4e0'/><circle cx='50' cy='50' r='10' fill='%231a0f3d'/></svg>">
 </head>
 <body>
@@ -183,18 +183,30 @@
   <div class="overlay" id="menuOverlay" hidden>
     <div class="card menu">
       <h2>Menu</h2>
-      <button class="switch" id="menuSafe" aria-pressed="false">
-        <span class="knob" aria-hidden="true"></span>
-        <span class="sw-text"><b>🍀 Mindre risiko</b><small>Rammer sjældnere FALLIT og MIST TUR. Gælder kun dig og starter altid slået fra.</small></span>
-      </button>
-      <button class="switch" id="menuAnim" aria-pressed="false">
-        <span class="knob" aria-hidden="true"></span>
-        <span class="sw-text"><b>Værtinden vender bogstaverne</b><small>Slået fra vendes bogstaverne med det samme.</small></span>
-      </button>
-      <button class="switch" id="menuSound" aria-pressed="false">
-        <span class="knob" aria-hidden="true"></span>
-        <span class="sw-text"><b>Lyd</b><small>Musik og lydeffekter.</small></span>
-      </button>
+      <div class="sw-row">
+        <label class="switch" for="menuSafe">
+          <input type="checkbox" id="menuSafe">
+          <span class="knob" aria-hidden="true"></span>
+          <span class="sw-text"><b>🍀 Mindre risiko</b><small>Rammer sjældnere FALLIT og MIST TUR. Gælder kun dig og starter altid slået fra.</small></span>
+          <span class="sw-state" aria-hidden="true">FRA</span>
+        </label>
+      </div>
+      <div class="sw-row">
+        <label class="switch" for="menuAnim">
+          <input type="checkbox" id="menuAnim">
+          <span class="knob" aria-hidden="true"></span>
+          <span class="sw-text"><b>Værtinden vender bogstaverne</b><small>Slået fra vendes bogstaverne med det samme.</small></span>
+          <span class="sw-state" aria-hidden="true">FRA</span>
+        </label>
+      </div>
+      <div class="sw-row">
+        <label class="switch" for="menuSound">
+          <input type="checkbox" id="menuSound">
+          <span class="knob" aria-hidden="true"></span>
+          <span class="sw-text"><b>Lyd</b><small>Musik og lydeffekter.</small></span>
+          <span class="sw-state" aria-hidden="true">FRA</span>
+        </label>
+      </div>
       <div class="row-btns">
         <button class="btn primary" id="menuResume">Fortsæt spillet</button>
         <button class="btn" id="menuQuit">Afslut spillet</button>
@@ -219,10 +231,10 @@
     </div>
   </div>
 
-  <script src="js/puzzles.js"></script>
-  <script src="js/sound.js"></script>
-  <script src="js/confetti.js"></script>
-  <script src="js/wheel.js"></script>
-  <script src="js/game.js"></script>
+  <script src="js/puzzles.js?v=__VERSION__"></script>
+  <script src="js/sound.js?v=__VERSION__"></script>
+  <script src="js/confetti.js?v=__VERSION__"></script>
+  <script src="js/wheel.js?v=__VERSION__"></script>
+  <script src="js/game.js?v=__VERSION__"></script>
 </body>
 </html>
