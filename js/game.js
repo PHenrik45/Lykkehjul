@@ -277,15 +277,17 @@
   // ---------- Værtinden ----------
   function homeX() {
     const tile = el.board.firstElementChild ? el.board.firstElementChild.getBoundingClientRect().width : 44;
-    return 0.42 * tile + 6 - hostess.centerOffset();
+    return 1.0 * tile + 4 - hostess.centerOffset();
   }
   function hostessHome(instant) {
     if (instant) { hostess.place(homeX()); hostess.face('front'); hostess.setMode('idle'); return; }
     hostess.walkTo(homeX()).then((ok) => { if (ok) { hostess.face('front'); hostess.setMode('idle'); } });
   }
   function hostessCheer() {
-    hostess.face('front');
-    hostess.setMode('cheer');
+    // et skridt ind på scenen, så de løftede arme ikke skæres af tavlens kant
+    const tile = el.board.firstElementChild ? el.board.firstElementChild.getBoundingClientRect().width : 44;
+    const x = Math.max(hostess.x, homeX() + 0.6 * tile);
+    hostess.walkTo(x).then((ok) => { if (ok) { hostess.face('front'); hostess.setMode('cheer'); } });
   }
   async function hostessGoTo(cellEl) {
     const wr = el.boardWrap.getBoundingClientRect();
@@ -1155,5 +1157,5 @@
   openStart();
 
   // Til test/fejlfinding
-  window.__ordhjulet = { get G() { return G; }, layoutPuzzle, VALID_PUZZLES, wheel };
+  window.__ordhjulet = { get G() { return G; }, layoutPuzzle, VALID_PUZZLES, wheel, hostess };
 })();
