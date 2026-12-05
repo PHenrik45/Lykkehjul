@@ -7,26 +7,49 @@
   const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 
   const FIG = 440; // figurhøjde (isse-fod) i arkenes pixels
-  const SHEETS = {
-    walk: { n: 12, w: 278, h: 458, foot: 452 },
-    f2r: { n: 6, w: 128, h: 457, foot: 451 },
-    r2b: { n: 6, w: 143, h: 458, foot: 452 },
-    reachC: { n: 8, w: 281, h: 458, foot: 452, hand: [[14.6, 428.4], [59.4, 360.3], [129.9, 334.8], [117.5, 364.8], [104.0, 354.9], [119.0, 293.0], [14.3, 429.4], [14.7, 428.8]] },
-    reachH: { n: 8, w: 266, h: 466, foot: 460, hand: [[14.7, 427.4], [123.7, 322.2], [122.7, 383.8], [108.4, 437.0], [95.2, 445.0], [104.2, 393.4], [16.2, 429.6], [14.6, 428.2]] },
-    reachO: { n: 8, w: 295, h: 470, foot: 464, hand: [[14.0, 429.6], [137.8, 379.1], [126.7, 434.0], [92.7, 454.9], [80.0, 453.0], [108.9, 426.5], [37.4, 392.6], [13.7, 430.0]] },
-    wave: { n: 8, w: 271, h: 458, foot: 452 },
-    cheer: { n: 8, w: 253, h: 478, foot: 472 },
-    idle: { n: 6, w: 139, h: 457, foot: 451 },
+  // To figurer med hver sit sæt ark i img/hostess/<navn>/
+  const CHARS = {
+    kvinde: {
+      idle: [0, 1, 2, 1, 0, 3, 4, 5, 4, 3],
+      sheets: {
+        walk: { n: 12, w: 278, h: 458, foot: 452 },
+        f2r: { n: 6, w: 128, h: 457, foot: 451 },
+        r2b: { n: 6, w: 143, h: 458, foot: 452 },
+        reachC: { n: 8, w: 281, h: 458, foot: 452, hand: [[14.6, 428.4], [59.4, 360.3], [129.9, 334.8], [117.5, 364.8], [104.0, 354.9], [119.0, 293.0], [14.3, 429.4], [14.7, 428.8]] },
+        reachH: { n: 8, w: 266, h: 466, foot: 460, hand: [[14.7, 427.4], [123.7, 322.2], [122.7, 383.8], [108.4, 437.0], [95.2, 445.0], [104.2, 393.4], [16.2, 429.6], [14.6, 428.2]] },
+        reachO: { n: 8, w: 295, h: 470, foot: 464, hand: [[14.0, 429.6], [137.8, 379.1], [126.7, 434.0], [92.7, 454.9], [80.0, 453.0], [108.9, 426.5], [37.4, 392.6], [13.7, 430.0]] },
+        wave: { n: 8, w: 271, h: 458, foot: 452 },
+        cheer: { n: 8, w: 253, h: 478, foot: 472 },
+        idle: { n: 6, w: 139, h: 457, foot: 451 },
+      },
+    },
+    mand: {
+      idle: [0, 1, 2, 3, 4, 3, 2, 1],
+      sheets: {
+        walk: { n: 12, w: 292, h: 460, foot: 454 },
+        f2r: { n: 8, w: 161, h: 468, foot: 462 },
+        r2b: { n: 6, w: 573, h: 508, foot: 502 },
+        reachC: { n: 8, w: 303, h: 505, foot: 499, hand: [[21.7, 436.7], [27.8, 421.3], [129.4, 336.8], [137.3, 416.4], [139.6, 396.7], [128.8, 330.7], [17.3, 468.6], [14.3, 478.9]] },
+        reachH: { n: 8, w: 248, h: 524, foot: 518, hand: [[36.5, 421.7], [28.1, 463.7], [92.4, 418.8], [101.3, 462.9], [107.4, 503.5], [114.1, 422.4], [35.4, 422.2], [23.7, 474.7]] },
+        reachO: { n: 8, w: 196, h: 593, foot: 587, hand: [[25.1, 457.7], [86.3, 439.7], [83.4, 525.7], [79.1, 547.7], [79.2, 576.2], [82.1, 574.7], [84.0, 515.5], [23.2, 432.0]] },
+        wave: { n: 8, w: 262, h: 476, foot: 470 },
+        cheer: { n: 8, w: 257, h: 464, foot: 458 },
+        idle: { n: 5, w: 167, h: 455, foot: 449 },
+      },
+    },
   };
   const REACH = ['reachC', 'reachH', 'reachO'];
   const CONTACT = [3, 4]; // felterne hvor hånden rører tavlen
 
-  // Drejering: forfra (0) -> højre profil (5) -> ryg (10) -> venstre profil (15, spejlet) -> forfra
-  const RING = [];
-  for (let i = 0; i < 6; i++) RING.push(['f2r', i, false]);
-  for (let i = 1; i < 6; i++) RING.push(['r2b', i, false]);
-  for (let k = RING.length - 2; k >= 1; k--) RING.push([RING[k][0], RING[k][1], true]);
-  const DIR_I = { front: 0, right: 5, back: 10, left: 15 };
+  // Drejering: forfra -> højre profil -> ryg -> venstre profil (spejlet) -> forfra
+  function buildRing(S) {
+    const R = [];
+    for (let i = 0; i < S.f2r.n; i++) R.push(['f2r', i, false]);
+    for (let i = 1; i < S.r2b.n; i++) R.push(['r2b', i, false]);
+    const back = R.length - 1, right = S.f2r.n - 1;
+    for (let k = back - 1; k >= 1; k--) R.push([R[k][0], R[k][1], true]);
+    return { ring: R, dir: { front: 0, right, back, left: R.length - right } };
+  }
   const TURN_T = 0.065;
   const WALK_T = 0.085;
   const WALK_LOOP = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11];
@@ -38,18 +61,13 @@
   })();
 
   class Hostess {
-    constructor(el) {
+    constructor(el, who = 'kvinde') {
       this.el = el;
       this.canvas = document.createElement('canvas');
       this.el.appendChild(this.canvas);
       this.ctx = this.canvas.getContext('2d');
-      this.img = {};
-      for (const k in SHEETS) {
-        const im = new Image();
-        im.decoding = 'async';
-        im.src = `img/hostess/${k}.webp${ver ? '?v=' + ver : ''}`;
-        this.img[k] = im;
-      }
+      this.imgs = {};
+      this.setCharacter(who);
       this.x = 0;
       this.time = 0;
       this.mode = 'idle';
@@ -87,10 +105,33 @@
     }
 
     // ----- offentlig styring -----
+    // Skift figur (kan ske midt i spillet); arkene hentes første gang de bruges
+    setCharacter(who) {
+      if (!CHARS[who]) who = 'kvinde';
+      this.who = who;
+      const C = CHARS[who];
+      this.S = C.sheets;
+      this.idleSeq = C.idle;
+      const R = buildRing(this.S);
+      this.RING = R.ring; this.DIR = R.dir;
+      if (!this.imgs[who]) {
+        this.imgs[who] = {};
+        for (const k in this.S) {
+          const im = new Image();
+          im.decoding = 'async';
+          im.src = `img/hostess/${who}/${k}.webp${ver ? '?v=' + ver : ''}`;
+          this.imgs[who][k] = im;
+        }
+      }
+      this.img = this.imgs[who];
+      this.ring = this.DIR[this.facing] ?? 0;
+      this.action = null;
+      this.cur = null; this.prev = null;
+    }
     place(x) { this.x = x; if (this.walk) this.walk.done(false); this.el.style.transform = `translateX(${x}px)`; }
     walkSpeed() { return this.figCss * 0.8; }
     centerOffset() { return this.cssW / 2; }
-    yawFor(dir) { return DIR_I[dir] ?? 0; }
+    yawFor(dir) { return this.DIR[dir] ?? 0; }
     // Vælg den rækkehøjde (bryst/hoved/over hovedet), der passer bedst til feltet,
     // og returnér hvor langt til højre for kroppens midte hånden rammer (CSS-px).
     pickReach(clientY) {
@@ -100,7 +141,7 @@
         const want = ((ground - clientY) / this.figCss) * FIG;
         let best = REACH[0], bd = Infinity;
         for (const k of REACH) {
-          const hy = (SHEETS[k].hand[CONTACT[0]][1] + SHEETS[k].hand[CONTACT[1]][1]) / 2;
+          const hy = (this.S[k].hand[CONTACT[0]][1] + this.S[k].hand[CONTACT[1]][1]) / 2;
           if (Math.abs(hy - want) < bd) { bd = Math.abs(hy - want); best = k; }
         }
         this.reachSheet = best;
@@ -109,7 +150,7 @@
     }
     reachOffset(rect) {
       const k = this.pickReach(rect ? rect.top + rect.height * 0.5 : null);
-      const hx = (SHEETS[k].hand[CONTACT[0]][0] + SHEETS[k].hand[CONTACT[1]][0]) / 2;
+      const hx = (this.S[k].hand[CONTACT[0]][0] + this.S[k].hand[CONTACT[1]][0]) / 2;
       return (hx / FIG) * this.figCss;
     }
     walkTo(x) {
@@ -165,7 +206,7 @@
       this.time += dt;
       this.fade = Math.min(1, this.fade + dt / this.fadeDur);
       const want = this.yawFor(this.facing);
-      const n = RING.length;
+      const n = this.RING.length;
 
       if (this.action) {
         // engangsforløb (vink, vending af bogstav, afslutning på jubel)
@@ -186,7 +227,7 @@
             const d = (want - this.ring + n) % n;
             this.ring = (this.ring + (d <= n / 2 ? 1 : n - 1)) % n;
           }
-          this.show(RING[this.ring], TURN_T);
+          this.show(this.RING[this.ring], TURN_T);
         } else if (this.walk) {
           this.walkT += dt * this.rate;
           const k = WALK_LOOP[Math.floor(this.walkT / WALK_T) % WALK_LOOP.length];
@@ -214,10 +255,10 @@
           this.show(['cheer', i < intro.length ? intro[i] : loop[(i - intro.length) % loop.length], false], 0.11);
         } else if (this.facing === 'front') {
           // rolig vejrtrækning: frem og tilbage gennem hvilebillederne
-          const seq = [0, 1, 2, 1, 0, 3, 4, 5, 4, 3];
+          const seq = this.idleSeq;
           this.show(['idle', seq[Math.floor(this.time / 0.42) % seq.length], false], 0.42);
         } else {
-          this.show(RING[this.ring], TURN_T);
+          this.show(this.RING[this.ring], TURN_T);
         }
       }
       this.draw();
@@ -225,7 +266,7 @@
 
     drawFrame(f, alpha) {
       const [k, i, flip] = f;
-      const S = SHEETS[k], im = this.img[k];
+      const S = this.S[k], im = this.img[k];
       if (!im || !im.complete || !im.naturalWidth) return false;
       const ctx = this.ctx, sc = this.sc;
       let lift = 0;
@@ -263,7 +304,7 @@
       // gnist ved fingerspidsen, når hånden rører tavlen
       const [k, i] = this.cur;
       if (REACH.includes(k) && CONTACT.includes(i)) {
-        const [hx, hy] = SHEETS[k].hand[i];
+        const [hx, hy] = this.S[k].hand[i];
         const x = W / 2 + hx * this.sc, y = ground - hy * this.sc;
         const a = 0.75 + 0.25 * Math.sin(this.time * 30);
         const rr = 10 * this.dpr;

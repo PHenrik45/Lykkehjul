@@ -43,7 +43,7 @@
   const byFreq = (arr) => [...arr].sort((a, b) => FREQ.indexOf(a) - FREQ.indexOf(b));
 
   // ---------- Indstillinger ----------
-  const DEFAULTS = { name: 'Dig', mode: 'cpu', levels: [0, 1], rounds: 4, animate: true, sound: true, bonus: true };
+  const DEFAULTS = { name: 'Dig', mode: 'cpu', levels: [0, 1], rounds: 4, animate: true, sound: true, bonus: true, host: 'kvinde' };
   function loadSettings() {
     try {
       const s = JSON.parse(localStorage.getItem('ordhjulet-settings') || 'null');
@@ -109,7 +109,7 @@
     solveTimer: $('#solveTimer'),
   };
 
-  const hostess = new Hostess(el.hostess);
+  const hostess = new Hostess(el.hostess, settings.host);
   const wheel = new Wheel($('#wheel'), SEGMENTS);
   wheel.onTick = () => {
     Sound.tick();
@@ -1047,6 +1047,16 @@
   bindSeg('rounds', () => settings.rounds, (v) => { settings.rounds = +v; });
   bindSeg('bonus', () => (settings.bonus ? '1' : '0'), (v) => { settings.bonus = v === '1'; });
   bindSeg('animate', () => (settings.animate ? '1' : '0'), (v) => { settings.animate = v === '1'; refreshToggles(); });
+  bindSeg('host', () => settings.host, (v) => setHost(v));
+  bindSeg('menuHost', () => settings.host, (v) => setHost(v));
+  // Vælg vært: damen (standard) eller manden – kan også skiftes under spillet
+  function setHost(v) {
+    settings.host = v === 'mand' ? 'mand' : 'kvinde';
+    hostess.setCharacter(settings.host);
+    saveSettings();
+    document.querySelectorAll('[data-seg="host"] button, [data-seg="menuHost"] button').forEach((b) =>
+      b.classList.toggle('on', b.dataset.v === settings.host));
+  }
   const nameInput = $('#nameInput');
   nameInput.value = settings.name;
   refreshStart();
@@ -1075,7 +1085,7 @@
     setSw('#menuAnim', settings.animate);
     setSw('#menuSound', settings.sound);
     el.safeBadge.hidden = !safe;
-    el.btnAnim.textContent = settings.animate ? 'Værtinde vender' : 'Vend med det samme';
+    el.btnAnim.textContent = settings.animate ? 'Værten vender' : 'Vend med det samme';
     el.btnAnim.classList.toggle('off', !settings.animate);
     el.btnSound.textContent = settings.sound ? '🔊' : '🔇';
     el.btnSound.title = settings.sound ? 'Slå lyd fra' : 'Slå lyd til';

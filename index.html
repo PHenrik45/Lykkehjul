@@ -18,7 +18,7 @@
     <div class="logo"><span class="logo-wheel" aria-hidden="true"></span><span>Ord<em>hjulet</em></span></div>
     <div class="round-info" id="roundInfo"></div>
     <div class="toggles">
-      <button class="chip" id="btnAnim" title="Skift mellem at se værtinden vende bogstaverne eller vende dem med det samme"></button>
+      <button class="chip" id="btnAnim" title="Skift mellem at se værten vende bogstaverne eller vende dem med det samme"></button>
       <button class="chip icon" id="btnSound"></button>
       <span class="chip badge" id="safeBadge" hidden title="Mindre risiko er slået til – kan ændres i menuen">🍀 Mindre risiko</span>
       <button class="chip" id="btnMenu">Menu</button>
@@ -103,9 +103,17 @@
       </div>
 
       <div class="field">
+        <span>Vært</span>
+        <div class="seg" data-seg="host">
+          <button data-v="kvinde">Værtinde</button>
+          <button data-v="mand">Vært</button>
+        </div>
+      </div>
+
+      <div class="field">
         <span>Bogstaverne</span>
         <div class="seg" data-seg="animate">
-          <button data-v="1">Værtinden vender dem</button>
+          <button data-v="1">Værten vender dem</button>
           <button data-v="0">Vend med det samme</button>
         </div>
       </div>
@@ -141,11 +149,18 @@
           <span class="sw-state" aria-hidden="true">FRA</span>
         </label>
       </div>
+      <div class="sw-row host-row">
+        <span class="sw-text"><b>Vært</b><small>Vælg hvem der vender bogstaverne.</small></span>
+        <div class="seg small" data-seg="menuHost">
+          <button data-v="kvinde">Værtinde</button>
+          <button data-v="mand">Vært</button>
+        </div>
+      </div>
       <div class="sw-row">
         <label class="switch" for="menuAnim">
           <input type="checkbox" id="menuAnim">
           <span class="knob" aria-hidden="true"></span>
-          <span class="sw-text"><b>Værtinden vender bogstaverne</b><small>Slået fra vendes bogstaverne med det samme.</small></span>
+          <span class="sw-text"><b>Værten vender bogstaverne</b><small>Slået fra vendes bogstaverne med det samme.</small></span>
           <span class="sw-state" aria-hidden="true">FRA</span>
         </label>
       </div>

@@ -544,5 +544,11 @@ body.human-turn #btnSpin:not(:disabled) { animation: glow 1.4s ease-in-out infin
 .sw-text { display: flex; flex-direction: column; gap: 2px; }
 .sw-text b { font-weight: 600; }
 .sw-text small { color: var(--muted); font-size: 13px; }
+.host-row {
+  display: flex; align-items: center; gap: 14px; flex-wrap: wrap;
+  border: 1px solid var(--panel-border); background: var(--panel);
+  border-radius: 14px; padding: 12px 14px; margin-bottom: 10px;
+}
+.host-row .seg { flex: none; }
 .chip.badge { border-color: var(--good); color: var(--good); cursor: default; }
 .chip.badge[hidden] { display: none; }
