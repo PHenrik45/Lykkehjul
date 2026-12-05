@@ -18,23 +18,6 @@ jobs:
       - name: Sæt versionsnummer på CSS/JS (så browsere henter nye filer)
         run: sed -i "s/__VERSION__/${GITHUB_SHA::8}/g" index.html
 
-      - name: Databaseopsætning til highscorelisten (fra secrets)
-        env:
-          DB_HOST: ${{ secrets.DB_HOST }}
-          DB_NAME: ${{ secrets.DB_NAME }}
-          DB_USER: ${{ secrets.DB_USER }}
-          DB_PASSWORD: ${{ secrets.DB_PASSWORD }}
-        run: |
-          if [ -n "$DB_NAME" ] && [ -n "$DB_USER" ]; then
-            php -r '$h = getenv("DB_HOST") ?: "localhost";
-              $c = ["dsn" => "mysql:host=$h;dbname=" . getenv("DB_NAME") . ";charset=utf8mb4",
-                    "user" => getenv("DB_USER"), "pass" => getenv("DB_PASSWORD"), "table" => "Highscore"];
-              file_put_contents("api/config.php", "<?php\nreturn " . var_export($c, true) . ";\n");'
-            echo "api/config.php er skrevet"
-          else
-            echo "::warning::DB_NAME/DB_USER mangler – highscorelisten er slået fra"
-          fi
-
       - name: Deploy via FTP
         uses: SamKirkland/FTP-Deploy-Action@v4.3.6
         with:
