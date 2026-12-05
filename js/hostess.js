@@ -1,38 +1,35 @@
-// Værtinden – fotografier (grøn baggrund fjernet) sat sammen til en animeret figur.
-// Samme styring som før: place, walkTo, face, setMode, reachTo.
+// Værtinden – fotoserier (grøn baggrund fjernet) afspillet som animation på canvas.
+// Hvert ark i img/hostess er en række lige store felter, hvor kroppens midte står
+// midt i feltet og fødderne på samme linje. Mellem billederne tones blødt over.
 (function () {
   'use strict';
   const TAU = Math.PI * 2;
   const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 
-  // Billedmål (px) fra img/hostess: bredde, højde, vandret ankerpunkt (kroppens midte) og fodlinje.
-  // Alle billeder er skaleret, så hun er FIG px høj (isse til fødder).
-  const FIG = 660;
-  const FRAMES = {
-    pose_01: { w: 182, h: 674, ax: 90.4, foot: 666 },
-    pose_02: { w: 222, h: 673, ax: 132.8, foot: 666 },
-    pose_03: { w: 400, h: 695, ax: 195.9, foot: 688 },
-    pose_04: { w: 245, h: 695, ax: 77.7, foot: 688, hand: [225.0, 6] },
-    pose_05: { w: 233, h: 692, ax: 108.0, foot: 685 },
-    pose_08: { w: 203, h: 682, ax: 95.6, foot: 674 },
-    walk_01: { w: 167, h: 670, ax: 79.1, foot: 664 },
-    walk_02: { w: 225, h: 662, ax: 101.5, foot: 657 },
-    walk_03: { w: 267, h: 655, ax: 115.4, foot: 650 },
-    walk_04: { w: 282, h: 649, ax: 128.9, foot: 644 },
-    walk_05: { w: 282, h: 644, ax: 148.1, foot: 638 },
-    walk_06: { w: 256, h: 643, ax: 154.3, foot: 638 },
-    walk_07: { w: 249, h: 644, ax: 162.7, foot: 639 },
-    walk_08: { w: 248, h: 645, ax: 151.6, foot: 639 },
+  const FIG = 440; // figurhøjde (isse-fod) i arkenes pixels
+  const SHEETS = {
+    walk: { n: 12, w: 278, h: 458, foot: 452 },
+    f2r: { n: 6, w: 128, h: 457, foot: 451 },
+    r2b: { n: 6, w: 143, h: 458, foot: 452 },
+    reachC: { n: 8, w: 281, h: 458, foot: 452, hand: [[14.6, 428.4], [59.4, 360.3], [129.9, 334.8], [117.5, 364.8], [104.0, 354.9], [119.0, 293.0], [14.3, 429.4], [14.7, 428.8]] },
+    reachH: { n: 8, w: 266, h: 466, foot: 460, hand: [[14.7, 427.4], [123.7, 322.2], [122.7, 383.8], [108.4, 437.0], [95.2, 445.0], [104.2, 393.4], [16.2, 429.6], [14.6, 428.2]] },
+    reachO: { n: 8, w: 295, h: 470, foot: 464, hand: [[14.0, 429.6], [137.8, 379.1], [126.7, 434.0], [92.7, 454.9], [80.0, 453.0], [108.9, 426.5], [37.4, 392.6], [13.7, 430.0]] },
+    wave: { n: 8, w: 271, h: 458, foot: 452 },
+    cheer: { n: 8, w: 253, h: 478, foot: 472 },
+    idle: { n: 6, w: 139, h: 457, foot: 451 },
   };
-  const WALK = ['walk_02', 'walk_03', 'walk_04', 'walk_05', 'walk_06', 'walk_07', 'walk_08'];
-  const STEP_T = 0.1; // sek. pr. gangbillede
-  // Drejning: vinkler (grader) med de billeder, der viser hende fra den vinkel
-  const VIEWS = [
-    { a: 0, f: 'front' }, { a: 45, f: 'pose_05' }, { a: 90, f: 'walk_01' },
-    { a: 180, f: 'pose_04' }, { a: 270, f: 'walk_01', flip: true }, { a: 315, f: 'pose_05', flip: true },
-  ];
-  const DIR_A = { front: 0, right: 90, back: 180, left: 270 };
-  const TURN_T = 0.09;
+  const REACH = ['reachC', 'reachH', 'reachO'];
+  const CONTACT = [3, 4]; // felterne hvor hånden rører tavlen
+
+  // Drejering: forfra (0) -> højre profil (5) -> ryg (10) -> venstre profil (15, spejlet) -> forfra
+  const RING = [];
+  for (let i = 0; i < 6; i++) RING.push(['f2r', i, false]);
+  for (let i = 1; i < 6; i++) RING.push(['r2b', i, false]);
+  for (let k = RING.length - 2; k >= 1; k--) RING.push([RING[k][0], RING[k][1], true]);
+  const DIR_I = { front: 0, right: 5, back: 10, left: 15 };
+  const TURN_T = 0.065;
+  const WALK_T = 0.085;
+  const WALK_LOOP = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11];
 
   const ver = (() => {
     const s = document.currentScript && document.currentScript.src;
@@ -47,7 +44,7 @@
       this.el.appendChild(this.canvas);
       this.ctx = this.canvas.getContext('2d');
       this.img = {};
-      for (const k in FRAMES) {
+      for (const k in SHEETS) {
         const im = new Image();
         im.decoding = 'async';
         im.src = `img/hostess/${k}.webp${ver ? '?v=' + ver : ''}`;
@@ -57,14 +54,19 @@
       this.time = 0;
       this.mode = 'idle';
       this.facing = 'front';
-      this.view = 0;          // indeks i VIEWS
+      this.ring = 0;
       this.turnT = 0;
       this.walk = null;
       this.rate = 1;
       this.walkT = 0;
-      this.idleAlt = false;
-      this.idleT = 6;
-      this.reachT = 0;
+      this.action = null;   // engangsforløb: { sheet, seq, dt, t, then }
+      this.pending = null;  // handling der venter på, at hun har vendt sig
+      this.cheerT = 0;
+      this.reachSheet = 'reachH';
+      this.cur = null;      // [ark, felt, spejlet] der vises nu
+      this.prev = null;
+      this.fade = 1;
+      this.fadeDur = 0.05;
       this.resize();
       if (window.ResizeObserver) new ResizeObserver(() => this.resize()).observe(this.el);
       this.last = performance.now();
@@ -80,128 +82,194 @@
       this.canvas.height = Math.max(1, Math.round(r.height * this.dpr));
       this.canvas.style.width = '100%';
       this.canvas.style.height = '100%';
-      this.figCss = r.height * 0.83;              // hendes højde i CSS-px
-      this.sc = (this.figCss * this.dpr) / FIG;   // billed-px -> canvas-px
+      this.figCss = r.height * 0.83;
+      this.sc = (this.figCss * this.dpr) / FIG;
     }
 
     // ----- offentlig styring -----
     place(x) { this.x = x; if (this.walk) this.walk.done(false); this.el.style.transform = `translateX(${x}px)`; }
-    walkSpeed() { return this.figCss * 0.95; } // px pr. sekund
-    reachOffset() { const f = FRAMES.pose_04; return ((f.hand[0] - f.ax) / FIG) * this.figCss; }
+    walkSpeed() { return this.figCss * 0.8; }
     centerOffset() { return this.cssW / 2; }
-    yawFor(dir) { return DIR_A[dir] ?? 0; }
+    yawFor(dir) { return DIR_I[dir] ?? 0; }
+    // Vælg den rækkehøjde (bryst/hoved/over hovedet), der passer bedst til feltet,
+    // og returnér hvor langt til højre for kroppens midte hånden rammer (CSS-px).
+    pickReach(clientY) {
+      if (clientY != null) {
+        const r = this.canvas.getBoundingClientRect();
+        const ground = r.bottom - 2;
+        const want = ((ground - clientY) / this.figCss) * FIG;
+        let best = REACH[0], bd = Infinity;
+        for (const k of REACH) {
+          const hy = (SHEETS[k].hand[CONTACT[0]][1] + SHEETS[k].hand[CONTACT[1]][1]) / 2;
+          if (Math.abs(hy - want) < bd) { bd = Math.abs(hy - want); best = k; }
+        }
+        this.reachSheet = best;
+      }
+      return this.reachSheet;
+    }
+    reachOffset(rect) {
+      const k = this.pickReach(rect ? rect.top + rect.height * 0.5 : null);
+      const hx = (SHEETS[k].hand[CONTACT[0]][0] + SHEETS[k].hand[CONTACT[1]][0]) / 2;
+      return (hx / FIG) * this.figCss;
+    }
     walkTo(x) {
       if (this.walk) this.walk.done(false);
+      this.action = null; this.pending = null;
       return new Promise((resolve) => {
         if (Math.abs(x - this.x) < 2) { resolve(true); return; }
         this.facing = x > this.x ? 'right' : 'left';
-        this.rate = clamp(Math.abs(x - this.x) / (this.walkSpeed() * 1.1), 1, 1.6);
+        this.rate = clamp(Math.abs(x - this.x) / (this.walkSpeed() * 1.1), 1, 1.5);
         this.mode = 'walk';
         this.walk = { x, done: (ok) => { this.walk = null; resolve(ok); } };
       });
     }
-    face(dir) {
+    face(dir, instant = false) {
       this.facing = dir;
+      if (instant) { this.ring = this.yawFor(dir); this.action = null; }
       return new Promise((resolve) => {
         const t0 = performance.now();
         const chk = () => {
-          if (VIEWS[this.view].a === this.yawFor(dir) || performance.now() - t0 > 900) resolve();
+          if (this.ring === this.yawFor(dir) || performance.now() - t0 > 1500) resolve();
           else requestAnimationFrame(chk);
         };
         chk();
       });
     }
-    setMode(m) { this.mode = m; if (m === 'reach') this.reachT = 0; }
-    reachTo() { this.mode = 'reach'; this.reachT = 0; }
+    setMode(m) {
+      const was = this.mode;
+      this.mode = m;
+      if (m === 'wave') this.pending = 'wave';
+      else if (m === 'cheer') { this.pending = null; this.cheerT = 0; }
+      else if (m === 'idle' && was === 'cheer') this.play('cheer', [5, 6, 7], 0.1);
+      else if (m === 'idle' && this.pending === 'wave') this.pending = null;
+    }
+    reachTo(clientX, clientY) {
+      this.pickReach(clientY);
+      this.mode = 'reach';
+      this.pending = 'reach';
+    }
+
+    play(sheet, seq, dt, flip = false) { this.action = { sheet, seq, dt, t: 0, flip }; }
+
+    show(f, dur) {
+      const c = this.cur;
+      if (c && c[0] === f[0] && c[1] === f[1] && c[2] === f[2]) return;
+      this.prev = c; this.cur = f; this.fade = 0;
+      this.fadeDur = clamp(dur * 0.55, 0.03, 0.18);
+    }
 
     // ----- animation -----
     tick(now) {
       const dt = Math.min(0.05, (now - this.last) / 1000);
       this.last = now;
       this.time += dt;
-      this.reachT += dt;
-      // drej trinvis mod den ønskede retning ad korteste vej
+      this.fade = Math.min(1, this.fade + dt / this.fadeDur);
       const want = this.yawFor(this.facing);
-      const cur = VIEWS[this.view].a;
-      if (cur !== want) {
-        this.turnT += dt;
-        if (this.turnT >= TURN_T) {
-          this.turnT = 0;
-          const diff = ((want - cur + 540) % 360) - 180;
-          const n = VIEWS.length;
-          this.view = (this.view + (diff > 0 || diff === -180 ? 1 : n - 1)) % n;
+      const n = RING.length;
+
+      if (this.action) {
+        // engangsforløb (vink, vending af bogstav, afslutning på jubel)
+        const A = this.action;
+        A.t += dt;
+        const i = Math.floor(A.t / A.dt);
+        if (i >= A.seq.length) {
+          this.action = null;
+          if (['wave', 'reach'].includes(this.mode)) this.mode = 'idle';
+        } else this.show([A.sheet, A.seq[i], A.flip], A.dt);
+      }
+      if (!this.action) {
+        if (this.ring !== want) {
+          // drej ét trin ad gangen ad korteste vej rundt
+          this.turnT += dt;
+          if (this.turnT >= TURN_T) {
+            this.turnT = 0;
+            const d = (want - this.ring + n) % n;
+            this.ring = (this.ring + (d <= n / 2 ? 1 : n - 1)) % n;
+          }
+          this.show(RING[this.ring], TURN_T);
+        } else if (this.walk) {
+          this.walkT += dt * this.rate;
+          const k = WALK_LOOP[Math.floor(this.walkT / WALK_T) % WALK_LOOP.length];
+          this.show(['walk', k, this.facing === 'left'], WALK_T / this.rate);
+          const dir = Math.sign(this.walk.x - this.x);
+          const step = this.walkSpeed() * this.rate * dt;
+          if (Math.abs(this.walk.x - this.x) <= step + 0.5) {
+            this.x = this.walk.x;
+            this.mode = 'idle';
+            this.walk.done(true);
+          } else this.x += dir * step;
+          this.el.style.transform = `translateX(${this.x}px)`;
+        } else if (this.pending === 'wave' && this.facing === 'front') {
+          this.pending = null;
+          this.play('wave', [0, 1, 2, 3, 4, 5, 4, 3, 4, 5, 6, 7], 0.09);
+          this.show(['wave', 0, false], 0.09);
+        } else if (this.pending === 'reach' && this.facing === 'back') {
+          this.pending = null;
+          this.play(this.reachSheet, [0, 1, 2, 3, 4, 4, 5, 6, 7], 0.075);
+          this.show([this.reachSheet, 0, false], 0.075);
+        } else if (this.mode === 'cheer' && this.facing === 'front') {
+          this.cheerT += dt;
+          const intro = [0, 1, 2, 3], loop = [4, 5, 4, 3];
+          const i = Math.floor(this.cheerT / 0.11);
+          this.show(['cheer', i < intro.length ? intro[i] : loop[(i - intro.length) % loop.length], false], 0.11);
+        } else if (this.facing === 'front') {
+          // rolig vejrtrækning: frem og tilbage gennem hvilebillederne
+          const seq = [0, 1, 2, 1, 0, 3, 4, 5, 4, 3];
+          this.show(['idle', seq[Math.floor(this.time / 0.42) % seq.length], false], 0.42);
+        } else {
+          this.show(RING[this.ring], TURN_T);
         }
-      } else this.turnT = 0;
-      const turned = VIEWS[this.view].a === want;
-      // gå (først når hun har vendt sig)
-      if (this.walk && turned) {
-        this.walkT += dt * this.rate;
-        const dir = Math.sign(this.walk.x - this.x);
-        const step = this.walkSpeed() * this.rate * dt;
-        if (Math.abs(this.walk.x - this.x) <= step + 0.5) { this.x = this.walk.x; this.mode = 'idle'; this.walk.done(true); }
-        else this.x += dir * step;
-        this.el.style.transform = `translateX(${this.x}px)`;
       }
-      // skift lidt mellem to hvilestillinger forfra, så hun virker levende
-      if (this.mode === 'idle' && this.facing === 'front' && turned) {
-        this.idleT -= dt;
-        if (this.idleT < 0) { this.idleAlt = !this.idleAlt; this.idleT = this.idleAlt ? 3 + Math.random() * 2 : 6 + Math.random() * 4; }
-      } else { this.idleAlt = false; this.idleT = 6; }
-      this.draw(turned);
+      this.draw();
     }
 
-    frameNow(turned) {
-      const v = VIEWS[this.view];
-      if (this.walk && turned) {
-        const i = Math.floor(this.walkT / STEP_T) % WALK.length;
-        return { f: WALK[i], flip: this.facing === 'left' };
-      }
-      if (v.f === 'front') {
-        if (!turned) return { f: 'pose_01' };
-        if (this.mode === 'wave') return { f: 'pose_02' };
-        if (this.mode === 'cheer') return { f: 'pose_03' };
-        return { f: this.idleAlt ? 'pose_08' : 'pose_01' };
-      }
-      return { f: v.f, flip: !!v.flip };
+    drawFrame(f, alpha) {
+      const [k, i, flip] = f;
+      const S = SHEETS[k], im = this.img[k];
+      if (!im || !im.complete || !im.naturalWidth) return false;
+      const ctx = this.ctx, sc = this.sc;
+      let lift = 0;
+      if (k === 'cheer' && (i === 3 || i === 4 || i === 5)) lift = FIG * 0.03 * (i === 4 ? 1 : 0.55);
+      ctx.save();
+      ctx.globalAlpha = alpha;
+      ctx.translate(this.canvas.width / 2, this.canvas.height - 2 * this.dpr - lift * sc);
+      if (flip) ctx.scale(-1, 1);
+      ctx.scale(sc, sc);
+      ctx.drawImage(im, i * S.w, 0, S.w, S.h, -S.w / 2, -S.foot, S.w, S.h);
+      ctx.restore();
+      return true;
     }
 
-    draw(turned) {
+    draw() {
       const ctx = this.ctx, W = this.canvas.width, H = this.canvas.height;
       ctx.setTransform(1, 0, 0, 1, 0, 0);
       ctx.clearRect(0, 0, W, H);
-      const { f, flip } = this.frameNow(turned);
-      this.shown = f;
-      const im = this.img[f], m = FRAMES[f];
-      const cx = W / 2, ground = H - 2 * this.dpr, sc = this.sc;
-      // skygge på gulvet
+      const ground = H - 2 * this.dpr;
       ctx.save();
-      ctx.translate(cx, ground);
+      ctx.translate(W / 2, ground);
       ctx.scale(1, 0.16);
-      const r = FIG * 0.17 * sc;
+      const r = FIG * 0.17 * this.sc;
       const g = ctx.createRadialGradient(0, 0, 0, 0, 0, r);
       g.addColorStop(0, 'rgba(0,0,0,.5)'); g.addColorStop(1, 'rgba(0,0,0,0)');
       ctx.fillStyle = g; ctx.beginPath(); ctx.arc(0, 0, r, 0, TAU); ctx.fill();
       ctx.restore();
-      if (!im || !im.complete || !im.naturalWidth) return;
-      let lift = 0, sy = 1;
-      if (this.mode === 'cheer' && f === 'pose_03') lift = Math.abs(Math.sin(this.time * 6)) * FIG * 0.035;
-      else if (!this.walk) sy = 1 + 0.004 * Math.sin(this.time * 1.5); // vejrtrækning
-      if (this.mode === 'reach' && f === 'pose_04') lift = Math.min(1, this.reachT / 0.15) * FIG * 0.012; // strækker sig
-      ctx.save();
-      ctx.translate(cx, ground - lift * sc);
-      if (flip) ctx.scale(-1, 1);
-      ctx.scale(sc, sc * sy);
-      ctx.drawImage(im, -m.ax, -m.foot, m.w, m.h);
-      ctx.restore();
-      // gnist ved fingeren, når hun vender et bogstav
-      if (this.mode === 'reach' && f === 'pose_04') {
-        const hx = cx + (m.hand[0] - m.ax) * sc * (flip ? -1 : 1);
-        const hy = ground - lift * sc + (m.hand[1] - m.foot) * sc;
-        const a = clamp(this.reachT / 0.12, 0, 1) * (0.7 + 0.3 * Math.sin(this.time * 30));
-        const rr = 9 * this.dpr;
-        const sg = ctx.createRadialGradient(hx, hy, 0, hx, hy, rr);
+      if (!this.cur) return;
+      this.shown = this.cur.join(':');
+      // blød overgang: det nye billede tones ind oven på det forrige
+      if (this.prev && this.fade < 1) {
+        this.drawFrame(this.prev, 1);
+        this.drawFrame(this.cur, this.fade);
+      } else this.drawFrame(this.cur, 1);
+      // gnist ved fingerspidsen, når hånden rører tavlen
+      const [k, i] = this.cur;
+      if (REACH.includes(k) && CONTACT.includes(i)) {
+        const [hx, hy] = SHEETS[k].hand[i];
+        const x = W / 2 + hx * this.sc, y = ground - hy * this.sc;
+        const a = 0.75 + 0.25 * Math.sin(this.time * 30);
+        const rr = 10 * this.dpr;
+        const sg = ctx.createRadialGradient(x, y, 0, x, y, rr);
         sg.addColorStop(0, `rgba(255,255,230,${a})`); sg.addColorStop(1, 'rgba(255,240,150,0)');
-        ctx.fillStyle = sg; ctx.beginPath(); ctx.arc(hx, hy, rr, 0, TAU); ctx.fill();
+        ctx.fillStyle = sg; ctx.beginPath(); ctx.arc(x, y, rr, 0, TAU); ctx.fill();
       }
     }
   }
