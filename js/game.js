@@ -109,7 +109,7 @@
     solveTimer: $('#solveTimer'),
   };
 
-  el.hostess.innerHTML = window.HOSTESS_SVG || '';
+  const hostess = new Hostess(el.hostess);
   const wheel = new Wheel($('#wheel'), SEGMENTS);
   wheel.onTick = () => {
     Sound.tick();
@@ -251,66 +251,51 @@
     }
     for (const c of cells) {
       await hostessGoTo(c.el);
-      el.hostess.classList.add('reach');
-      await wait(230);
+      const r = c.el.getBoundingClientRect();
+      hostess.reachTo(r.left + r.width / 2, r.top + r.height * 0.55);
+      await wait(380);
       openCell(c);
       Sound.flip();
-      await wait(280);
-      el.hostess.classList.remove('reach');
-      await wait(110);
+      await wait(260);
+      hostess.setMode('idle');
+      await wait(120);
     }
-    await wait(150);
-    setPose('front');
-    el.hostess.classList.add('wave');
-    await wait(900);
-    el.hostess.classList.remove('wave');
+    await wait(120);
+    // hun går hjem igen, vender sig mod publikum og vinker
+    const tok = G.token;
+    run((async () => {
+      if (await hostess.walkTo(homeX()) && G.token === tok) {
+        await hostess.face('front');
+        if (hostess.mode !== 'idle') return;
+        hostess.setMode('wave');
+        await wait(1100);
+        if (hostess.mode === 'wave') hostess.setMode('idle');
+      }
+    })());
   }
 
   // ---------- Værtinden ----------
-  function hostessX() {
-    return parseFloat(el.hostess.style.left) || 0;
-  }
-  // Skift stilling: 'front' (ansigt), 'back' (vender bogstaver) eller 'side' (går)
-  function setPose(pose, { faceLeft = false, instant = false } = {}) {
-    const h = el.hostess;
-    h.classList.toggle('face-left', pose === 'side' && faceLeft);
-    if (h.classList.contains(`pose-${pose}`)) return;
-    h.classList.remove('pose-front', 'pose-back', 'pose-side');
-    h.classList.add(`pose-${pose}`);
-    if (!instant) {
-      h.classList.remove('turning');
-      void h.offsetWidth;
-      h.classList.add('turning');
-      clearTimeout(setPose.t);
-      setPose.t = setTimeout(() => h.classList.remove('turning'), 280);
-    }
+  function homeX() {
+    const tile = el.board.firstElementChild ? el.board.firstElementChild.getBoundingClientRect().width : 44;
+    return 0.42 * tile + 6 - hostess.centerOffset();
   }
   function hostessHome(instant) {
-    const x = -el.hostess.offsetWidth * 0.12;
-    el.hostess.style.transition = instant ? 'none' : 'left 700ms ease-in-out';
-    el.hostess.style.left = `${x}px`;
-    el.hostess.classList.remove('reach', 'cheer', 'walking', 'wave');
-    setPose('front', { instant });
+    if (instant) { hostess.place(homeX()); hostess.face('front'); hostess.setMode('idle'); return; }
+    hostess.walkTo(homeX()).then((ok) => { if (ok) { hostess.face('front'); hostess.setMode('idle'); } });
+  }
+  function hostessCheer() {
+    hostess.face('front');
+    hostess.setMode('cheer');
   }
   async function hostessGoTo(cellEl) {
     const wr = el.boardWrap.getBoundingClientRect();
     const r = cellEl.getBoundingClientRect();
     const cx = r.left - wr.left - el.boardWrap.clientLeft + r.width / 2;
-    const w = el.hostess.offsetWidth;
-    const target = cx - w * 0.634; // hånden over højre skulder, når hun rækker op
-    const from = hostessX();
-    const dist = Math.abs(target - from);
-    el.hostess.classList.remove('wave');
-    if (dist < 2) { setPose('back'); await wait(150); return; }
-    const dur = Math.min(1500, Math.max(300, dist * 3));
-    setPose('side', { faceLeft: target < from });
-    el.hostess.classList.add('walking');
-    el.hostess.style.transition = `left ${dur}ms linear`;
-    el.hostess.style.left = `${target}px`;
-    await wait(dur);
-    el.hostess.classList.remove('walking');
-    setPose('back');
-    await wait(180);
+    const target = cx - hostess.centerOffset() - hostess.reachOffset();
+    if (hostess.mode === 'wave' || hostess.mode === 'cheer') hostess.setMode('idle');
+    await hostess.walkTo(target);
+    await hostess.face('back');
+    hostess.setMode('idle');
   }
 
   // ---------- Tastatur ----------
@@ -532,7 +517,7 @@
     setMessage(`${p.name} løste opgaven!`, 'good');
     const rest = G.cells.filter((c) => !c.open);
     run(revealCells(rest, { fast: true }));
-    setPose('front'); el.hostess.classList.remove('reach', 'walking'); el.hostess.classList.add('cheer');
+    hostessCheer();
     Confetti.burst();
     p.total += win;
     updateUI();
@@ -570,7 +555,7 @@
     btn.focus();
     btn.addEventListener('click', () => {
       hide(el.roundOverlay);
-      el.hostess.classList.remove('cheer');
+      hostess.setMode('idle');
       if (last && settings.bonus) run(startBonus());
       else if (last) gameOver();
       else run(startRound());
@@ -778,7 +763,7 @@
       p.total += prize;
       Sound.solved();
       Confetti.burst();
-      setPose('front'); el.hostess.classList.remove('reach', 'walking'); el.hostess.classList.add('cheer');
+      hostessCheer();
       setMessage(`${p.name} løste bonusopgaven!`, 'good');
     } else {
       Sound.bankrupt();
@@ -802,7 +787,7 @@
     btn.focus();
     btn.addEventListener('click', () => {
       hide(el.roundOverlay);
-      el.hostess.classList.remove('cheer');
+      hostess.setMode('idle');
       gameOver();
     });
   }
