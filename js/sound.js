@@ -55,4 +55,118 @@ window.Sound = {
     [392, 523, 659].forEach((f, i) =>
       this.tone(f, 0.25, { type: 'triangle', vol: 0.1, when: i * 0.09 }));
   },
+
+  // ---------- Intro-musik ----------
+  // Sæt til fx 'audio/intro.mp3' for at bruge jeres egen lydfil (som I har rettighederne til).
+  // Er den null, spilles spillets egen syntetiske jingle.
+  INTRO_FILE: null,
+
+  playIntro() {
+    if (!this.enabled) return;
+    if (this.INTRO_FILE) {
+      let fellBack = false;
+      const fallback = () => { if (!fellBack) { fellBack = true; this.intro(); } };
+      const a = new Audio(this.INTRO_FILE);
+      a.volume = 0.8;
+      a.addEventListener('error', fallback);
+      a.play().catch(fallback);
+      this.introAudio = a;
+      return;
+    }
+    this.intro();
+  },
+
+  stopIntro() {
+    if (this.introAudio) { this.introAudio.pause(); this.introAudio = null; }
+  },
+
+  noise() {
+    if (this._noise) return this._noise;
+    const c = this.ctx;
+    const b = c.createBuffer(1, c.sampleRate, c.sampleRate);
+    const d = b.getChannelData(0);
+    for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
+    return (this._noise = b);
+  },
+
+  // Messinglignende tone: to let forstemte savtakker gennem et åbnende lavpasfilter
+  brass(freq, when, dur, vol = 0.07) {
+    const c = this.ctx, t = c.currentTime + when;
+    const f = c.createBiquadFilter();
+    f.type = 'lowpass';
+    f.Q.value = 2;
+    f.frequency.setValueAtTime(500, t);
+    f.frequency.exponentialRampToValueAtTime(3200, t + 0.06);
+    f.frequency.exponentialRampToValueAtTime(1400, t + dur);
+    const g = c.createGain();
+    g.gain.setValueAtTime(0.0001, t);
+    g.gain.exponentialRampToValueAtTime(vol, t + 0.03);
+    g.gain.setValueAtTime(vol * 0.8, t + Math.max(0.04, dur - 0.08));
+    g.gain.exponentialRampToValueAtTime(0.0001, t + dur + 0.12);
+    f.connect(g).connect(c.destination);
+    [-6, 6].forEach((det) => {
+      const o = c.createOscillator();
+      o.type = 'sawtooth';
+      o.frequency.value = freq;
+      o.detune.value = det;
+      o.connect(f);
+      o.start(t);
+      o.stop(t + dur + 0.2);
+    });
+  },
+
+  kick(when) {
+    const c = this.ctx, t = c.currentTime + when;
+    const o = c.createOscillator(), g = c.createGain();
+    o.frequency.setValueAtTime(150, t);
+    o.frequency.exponentialRampToValueAtTime(45, t + 0.15);
+    g.gain.setValueAtTime(0.35, t);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + 0.2);
+    o.connect(g).connect(c.destination);
+    o.start(t);
+    o.stop(t + 0.25);
+  },
+
+  hit(when, { dur = 0.12, vol = 0.12, freq = 1800, type = 'bandpass' } = {}) {
+    const c = this.ctx, t = c.currentTime + when;
+    const s = c.createBufferSource();
+    s.buffer = this.noise();
+    const f = c.createBiquadFilter();
+    f.type = type;
+    f.frequency.value = freq;
+    const g = c.createGain();
+    g.gain.setValueAtTime(vol, t);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+    s.connect(f).connect(g).connect(c.destination);
+    s.start(t);
+    s.stop(t + dur + 0.05);
+  },
+
+  // Original jingle (ca. 4 sek.) i C-dur
+  intro() {
+    if (!this.enabled) return;
+    const c = this.ensure();
+    if (!c) return;
+    const b = 60 / 152; // ét slag
+    const N = { G3: 196, C4: 262, E4: 330, G4: 392, A4: 440, B4: 494, C5: 523, D5: 587, E5: 659, F5: 698, G5: 784, A5: 880, C6: 1047 };
+    // Melodi: [tone, start (slag), længde (slag)]
+    const melody = [
+      ['G4', 0, 0.5], ['C5', 0.5, 0.5], ['E5', 1, 0.5], ['G5', 1.5, 1],
+      ['E5', 2.5, 0.5], ['G5', 3, 0.5], ['A5', 3.5, 1],
+      ['G5', 4.5, 0.5], ['F5', 5, 0.5], ['D5', 5.5, 0.5], ['E5', 6, 0.5], ['C6', 6.5, 2.5],
+    ];
+    melody.forEach(([n, s, l]) => this.brass(N[n], s * b, l * b * 0.95, 0.075));
+    // Akkorder under
+    const chords = [[0, 2.5, ['C4', 'E4', 'G4']], [2.5, 2, ['C4', 'F5', 'A4']], [4.5, 2, ['B4', 'D5', 'G4']], [6.5, 2.5, ['C4', 'E4', 'G4', 'C5']]];
+    chords.forEach(([s, l, notes]) => notes.forEach((n) => this.brass(N[n] * (n === 'F5' ? 0.5 : 1), s * b, l * b * 0.95, 0.03)));
+    // Bas
+    [[0, 'C4'], [1, 'G3'], [2.5, 'C4'], [3.5, 'C4'], [4.5, 'G3'], [5.5, 'G3'], [6.5, 'C4']].forEach(([s, n]) =>
+      this.tone(N[n] / 2, b * 0.9, { type: 'triangle', vol: 0.22, when: s * b }));
+    // Trommer
+    for (let i = 0; i < 6.5; i += 1) this.kick(i * b);
+    [1, 2, 3, 4, 5, 6].forEach((i) => this.hit(i * b - b * 0.0, { vol: 0.07 }));
+    [5.75, 6, 6.25].forEach((i) => this.hit(i * b, { vol: 0.1, freq: 1200 }));
+    this.kick(6.5 * b);
+    this.hit(6.5 * b, { dur: 1.6, vol: 0.09, freq: 6000, type: 'highpass' }); // bækken
+  },
 };

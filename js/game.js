@@ -150,7 +150,7 @@
     };
     hide(el.startOverlay);
     hide(el.roundOverlay);
-    Sound.start();
+    Sound.playIntro();
     run(startRound());
   }
 
@@ -185,7 +185,7 @@
     hostessHome(true);
     updateUI();
     setMessage(`Runde ${G.round} af ${G.totalRounds} – kategorien er «${pz.c}»`);
-    await wait(1800);
+    await wait(G.round === 1 ? 3400 : 1800);
     await beginTurn();
   }
 
@@ -779,6 +779,7 @@
   el.btnMenu.addEventListener('click', () => {
     if (G && G.phase !== 'over' && !confirm('Vil du afslutte det igangværende spil?')) return;
     if (G) G.token = Symbol('aborted');
+    Sound.stopIntro();
     hide(el.roundOverlay);
     hide(el.solveOverlay);
     openStart();
