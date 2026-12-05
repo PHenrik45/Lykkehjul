@@ -17,7 +17,8 @@ Dansk ordspil med lykkehjul – drej hjulet, gæt bogstaverne og løs opgaven.
 - Tastatur: bogstavtaster vælger bogstav, mellemrum/Enter drejer hjulet.
 
 ## Filer
-- `index.html` – side og værtinde (SVG)
+- `index.html` – siden
+- `js/hostess.js` – værtinden, tegnet som 2,5D-model på canvas (3D-skelet, gang, drejning og ansigt)
 - `css/style.css` – udseende
 - `js/wheel.js` – hjulet (canvas)
 - `js/game.js` – spillogik og computerspillere
