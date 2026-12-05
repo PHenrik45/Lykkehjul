@@ -169,7 +169,8 @@
           <li>Rammer du <b>FALLIT</b>, mister du rundens penge. <b>MIST TUR</b> giver turen videre.</li>
           <li>Gætter du forkert, går turen videre. Løser du opgaven, vinder du rundens penge + 500 kr i bonus.</li>
           <li>Spiller du alene, har du 5 fejl pr. runde.</li>
-          <li><b>Bonusrunde:</b> Vinderen får R, S, T, L, N og E, vælger 3 konsonanter og 1 vokal og har 15 sekunder til at løse opgaven. Gevinsten ligger i en kuvert.</li>
+          <li><b>Bonusrunde:</b> Vinderen vælger 5 konsonanter og 2 vokaler og har 15 sekunder til at løse opgaven. Gevinsten ligger i en kuvert.</li>
+          <li>Når du løser en opgave, udfylder du kun de manglende bogstaver.</li>
           <li>Tastatur: bogstavtaster vælger bogstaver, mellemrum/Enter drejer hjulet.</li>
         </ul>
       </details>
@@ -185,7 +186,7 @@
       <h2>Løs opgaven</h2>
       <div class="solve-pattern" id="solvePattern"></div>
       <div class="bonus-timer" id="solveTimer" hidden><b>15</b><span>sekunder</span><div class="bar"><i></i></div></div>
-      <input id="solveInput" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="Skriv hele løsningen">
+      <p class="solve-hint">Udfyld de manglende bogstaver</p>
       <div class="row-btns">
         <button class="btn primary" id="solveOk">Løs</button>
         <button class="btn" id="solveCancel">Fortryd</button>

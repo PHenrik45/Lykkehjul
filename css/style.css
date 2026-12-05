@@ -484,14 +484,24 @@ body.human-turn #btnSpin:not(:disabled) { animation: glow 1.4s ease-in-out infin
 .row-btns { display: flex; gap: 10px; justify-content: center; flex-wrap: wrap; }
 
 .solve h2 { margin: 0 0 12px; text-align: center; }
-.solve input { width: 100%; text-transform: uppercase; margin: 14px 0; }
-.solve-pattern { display: flex; flex-wrap: wrap; gap: 3px; justify-content: center; }
+.solve .row-btns { margin-top: 16px; }
+.solve-hint { text-align: center; color: var(--muted); font-size: 14px; margin: 12px 0 0; }
+.solve-pattern { display: flex; flex-wrap: wrap; gap: 8px 0; justify-content: center; }
+.solve-pattern .word { display: inline-flex; gap: 3px; white-space: nowrap; }
 .solve-pattern .ch {
   width: 22px; height: 28px; border-radius: 3px;
   background: #fff; color: #111; font-weight: 700;
   display: grid; place-items: center; font-size: 16px;
 }
-.solve-pattern .sp { width: 12px; }
+.solve-pattern .sp { width: 14px; }
+.solve-pattern .slot {
+  padding: 0; margin: 0; border: 2px solid var(--gold); outline: none;
+  background: #fffbe6; text-align: center; text-transform: uppercase;
+  font: inherit; font-weight: 700; caret-color: transparent;
+}
+.solve-pattern .slot:focus { background: #ffe07a; box-shadow: 0 0 0 3px rgba(255, 210, 63, 0.5); }
+.solve-pattern.shake { animation: shake 0.35s; }
+@media (min-width: 600px) { .solve-pattern .ch { width: 28px; height: 36px; font-size: 20px; } }
 
 .confetti { position: fixed; inset: 0; pointer-events: none; z-index: 60; }
 
@@ -507,7 +517,6 @@ body.human-turn #btnSpin:not(:disabled) { animation: glow 1.4s ease-in-out infin
 .bonus-timer .bar i { display: block; height: 100%; width: 100%; background: linear-gradient(90deg, var(--gold), #ff8c2b); transition: width 0.1s linear; }
 .bonus-timer.urgent b { color: var(--bad); animation: pulse 0.5s ease-in-out infinite; }
 .bonus-timer.urgent .bar i { background: var(--bad); }
-.solve input.shake { animation: shake 0.35s; border-color: var(--bad); }
 @keyframes shake { 20%, 60% { transform: translateX(-8px); } 40%, 80% { transform: translateX(8px); } }
 .envelope {
   margin: 4px auto 18px; padding: 14px 18px; max-width: 280px;
