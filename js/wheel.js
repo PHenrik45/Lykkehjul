@@ -233,13 +233,27 @@
       x.restore();
     }
 
-    spin() {
+    // Hvor langt hjulet skal dreje. Lander det på FALLIT/MIST TUR, drejes der om med sandsynligheden avoid.
+    pickExtra(start, avoid = 0) {
+      const one = () => (2.8 + Math.random() * 1.7) * TAU + Math.random() * TAU;
+      let extra = one();
+      if (this.segs[this.indexAt(start + extra)].type !== 'value' && Math.random() < avoid) {
+        for (let i = 0; i < 20; i++) {
+          extra = one();
+          if (this.segs[this.indexAt(start + extra)].type === 'value') break;
+        }
+      }
+      return extra;
+    }
+
+    // avoid: sandsynlighed (0–1) for at et udfald på FALLIT/MIST TUR bliver drejet om
+    spin({ avoid = 0 } = {}) {
       if (this.spinning) return Promise.resolve(null);
       this.spinning = true;
       return new Promise((resolve) => {
         const start = this.rot;
-        const extra = (3.5 + Math.random() * 2.5) * TAU + Math.random() * TAU;
-        const dur = 4300 + Math.random() * 1700;
+        const extra = this.pickExtra(start, avoid);
+        const dur = 6000 + Math.random() * 1600;
         const t0 = performance.now();
         let last = this.indexAt(start);
         const step = (now) => {

@@ -526,3 +526,23 @@ body.human-turn #btnSpin:not(:disabled) { animation: glow 1.4s ease-in-out infin
 .envelope span { font-size: 13px; text-transform: uppercase; letter-spacing: 1px; }
 .envelope b { font-size: 30px; }
 .envelope.won { animation: pop 0.6s cubic-bezier(.2, 1.6, .4, 1); box-shadow: 0 0 40px rgba(255, 210, 63, 0.6); }
+
+/* ---------- Mindre risiko ---------- */
+.safe-row { display: flex; justify-content: center; margin-top: -4px; }
+.safe-toggle {
+  display: inline-flex; align-items: center; gap: 10px;
+  border: 1px solid var(--panel-border); background: var(--panel); color: var(--muted);
+  border-radius: 999px; padding: 6px 14px 6px 6px; font-size: 14px; cursor: pointer;
+  transition: background 0.2s, color 0.2s, border-color 0.2s;
+}
+.safe-toggle .knob {
+  width: 34px; height: 20px; border-radius: 999px; background: rgba(255, 255, 255, 0.18);
+  position: relative; flex: none; transition: background 0.2s;
+}
+.safe-toggle .knob::after {
+  content: ""; position: absolute; top: 2px; left: 2px; width: 16px; height: 16px;
+  border-radius: 50%; background: #fff; transition: transform 0.2s;
+}
+.safe-toggle.on { color: var(--text); border-color: var(--good); background: rgba(62, 224, 143, 0.12); }
+.safe-toggle.on .knob { background: var(--good); }
+.safe-toggle.on .knob::after { transform: translateX(14px); }

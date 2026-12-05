@@ -10,6 +10,7 @@
   const SOLVE_BONUS = 500;
   const SOLO_MISTAKES = 5;
   const BONUS_CONS = 5;
+  const SAFE_AVOID = 0.75; // «Mindre risiko»: 75 % af FALLIT/MIST TUR-udfald drejes om
   const BONUS_VOWELS = 2;
   const BONUS_TIME = 15; // sekunder
   const BONUS_PRIZES = [10000, 15000, 20000, 25000, 30000, 40000, 50000, 75000, 100000];
@@ -42,7 +43,7 @@
   const byFreq = (arr) => [...arr].sort((a, b) => FREQ.indexOf(a) - FREQ.indexOf(b));
 
   // ---------- Indstillinger ----------
-  const DEFAULTS = { name: 'Dig', mode: 'cpu', levels: [0, 1], rounds: 4, animate: true, sound: true, bonus: true };
+  const DEFAULTS = { name: 'Dig', mode: 'cpu', levels: [0, 1], rounds: 4, animate: true, sound: true, bonus: true, safe: false };
   function loadSettings() {
     try {
       const s = JSON.parse(localStorage.getItem('ordhjulet-settings') || 'null');
@@ -95,6 +96,7 @@
     btnSpin: $('#btnSpin'),
     btnVowel: $('#btnVowel'),
     btnSolve: $('#btnSolve'),
+    btnSafe: $('#btnSafe'),
     pointer: $('#pointer'),
     btnAnim: $('#btnAnim'),
     btnSound: $('#btnSound'),
@@ -156,6 +158,7 @@
     hide(el.startOverlay);
     hide(el.roundOverlay);
     Sound.playIntro();
+    Sound.loadClip();
     run(startRound());
   }
 
@@ -392,7 +395,7 @@
     updateUI();
     setMessage(`${p.name} drejer hjulet …`);
     const t = G.token;
-    const seg = await wheel.spin();
+    const seg = await wheel.spin({ avoid: !p.cpu && settings.safe ? SAFE_AVOID : 0 });
     alive(t);
     if (seg.type === 'bankrupt') {
       Sound.bankrupt();
@@ -495,7 +498,7 @@
     G.phase = 'won';
     const p = G.players[i];
     const win = Math.max(0, p.round) + SOLVE_BONUS;
-    Sound.fanfare();
+    Sound.solved();
     setMessage(`${p.name} løste opgaven!`, 'good');
     const rest = G.cells.filter((c) => !c.open);
     run(revealCells(rest, { fast: true }));
@@ -743,7 +746,7 @@
     run(revealCells(rest, { fast: true }));
     if (won) {
       p.total += prize;
-      Sound.fanfare();
+      Sound.solved();
       Confetti.burst();
       el.hostess.classList.add('cheer');
       setMessage(`${p.name} løste bonusopgaven!`, 'good');
@@ -1042,6 +1045,11 @@
   nameInput.addEventListener('keydown', (e) => { if (e.key === 'Enter') $('#btnStart').click(); });
 
   function refreshToggles() {
+    el.btnSafe.classList.toggle('on', settings.safe);
+    el.btnSafe.setAttribute('aria-pressed', String(settings.safe));
+    el.btnSafe.title = settings.safe
+      ? 'Mindre risiko er slået TIL: du rammer sjældnere FALLIT og MIST TUR'
+      : 'Slå til for at ramme FALLIT og MIST TUR sjældnere (kun for dig)';
     el.btnAnim.textContent = settings.animate ? 'Værtinde vender' : 'Vend med det samme';
     el.btnAnim.classList.toggle('off', !settings.animate);
     el.btnSound.textContent = settings.sound ? '🔊' : '🔇';
@@ -1049,6 +1057,11 @@
     document.querySelectorAll('[data-seg="animate"] button').forEach((b) =>
       b.classList.toggle('on', b.dataset.v === (settings.animate ? '1' : '0')));
   }
+  el.btnSafe.addEventListener('click', () => {
+    settings.safe = !settings.safe;
+    saveSettings();
+    refreshToggles();
+  });
   el.btnAnim.addEventListener('click', () => { settings.animate = !settings.animate; saveSettings(); refreshToggles(); });
   el.btnSound.addEventListener('click', () => {
     settings.sound = !settings.sound;

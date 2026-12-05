@@ -30,7 +30,35 @@ window.Sound = {
     o.stop(t + dur + 0.05);
   },
 
-  tick() { this.tone(2200, 0.025, { type: 'square', vol: 0.04 }); },
+  // Mekanisk «dik»: et lavt bump fra pinden + et kort, træagtigt klik fra viseren
+  tick() {
+    if (!this.enabled) return;
+    const c = this.ensure();
+    if (!c) return;
+    const t = c.currentTime;
+    const v = 0.9 + Math.random() * 0.2;
+    const o = c.createOscillator(), g = c.createGain();
+    o.type = 'triangle';
+    o.frequency.setValueAtTime(260 * v, t);
+    o.frequency.exponentialRampToValueAtTime(90, t + 0.05);
+    g.gain.setValueAtTime(0.32, t);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + 0.06);
+    o.connect(g).connect(c.destination);
+    o.start(t);
+    o.stop(t + 0.08);
+    const s = c.createBufferSource();
+    s.buffer = this.noise();
+    const f = c.createBiquadFilter();
+    f.type = 'bandpass';
+    f.frequency.value = 950 * v;
+    f.Q.value = 4;
+    const g2 = c.createGain();
+    g2.gain.setValueAtTime(0.55, t);
+    g2.gain.exponentialRampToValueAtTime(0.0001, t + 0.025);
+    s.connect(f).connect(g2).connect(c.destination);
+    s.start(t, Math.random() * 0.5);
+    s.stop(t + 0.035);
+  },
   ding() { this.tone(1318, 0.6, { vol: 0.16 }); this.tone(2637, 0.3, { vol: 0.04 }); },
   flip() { this.tone(500, 0.09, { type: 'triangle', vol: 0.08, slide: 950 }); },
   buzz() {
@@ -77,6 +105,39 @@ window.Sound = {
   },
 
   // Stop intro-musikken – blidt udtonet hvis fade er sand
+  // Afspil et udsnit af lydfilen (sekund 7–10) når en opgave er løst.
+  // Filen afkodes én gang med Web Audio, så udsnittet starter præcist.
+  SOLVE_CLIP: [7, 10],
+  loadClip() {
+    if (this._clip || !this.INTRO_FILE) return this._clip;
+    const c = this.ensure();
+    if (!c) return null;
+    this._clip = fetch(this.INTRO_FILE)
+      .then((r) => { if (!r.ok) throw new Error(r.status); return r.arrayBuffer(); })
+      .then((b) => new Promise((ok, fail) => c.decodeAudioData(b, ok, fail)))
+      .catch(() => null);
+    return this._clip;
+  },
+  async solved() {
+    if (!this.enabled) return;
+    this.stopIntro();
+    const buf = await this.loadClip();
+    if (!buf || !this.enabled) { this.fanfare(); return; }
+    const c = this.ctx;
+    const [from, to] = this.SOLVE_CLIP;
+    const len = to - from;
+    const src = c.createBufferSource();
+    src.buffer = buf;
+    const g = c.createGain();
+    const t = c.currentTime;
+    g.gain.setValueAtTime(0.9, t);
+    g.gain.setValueAtTime(0.9, t + len - 0.3);
+    g.gain.linearRampToValueAtTime(0.0001, t + len);
+    src.connect(g).connect(c.destination);
+    src.start(t, from, len);
+    this.clipSource = src;
+  },
+
   stopIntro(fade = false) {
     const a = this.introAudio;
     if (!a) return;
