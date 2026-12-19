@@ -1,3 +1,9 @@
+<?php
+// Fælles adgangssystem: siden må ses af alle; menuen vises kun for tilmeldte enheder.
+require dirname(__DIR__, 2) . '/Web/admin/adgang.php';
+$bruger = adgang_bruger();
+header('Cache-Control: no-store');
+?>
 <!doctype html>
 <html lang="da">
 <head>
@@ -23,13 +29,7 @@
       <span class="chip badge" id="safeBadge" hidden title="Risikoen er sat ned – kan ændres i menuen">🍀 Mindre risiko</span>
       <button class="chip" id="btnMenu">Menu</button>
     </div>
-    <!-- Projektmenu: vises kun for brugere med adgang via domænets adgangssystem (api/menu.php) -->
-    <div class="pmenu" id="pmenu" hidden>
-      <button type="button" class="pm-btn" id="pmBtn" aria-label="Menu" aria-haspopup="true" aria-expanded="false" aria-controls="pmDrop">
-        <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h16" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/></svg>
-      </button>
-      <div class="pm-drop" id="pmDrop" hidden></div>
-    </div>
+    <?= adgang_dropdown('<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h16" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/></svg>', 'projekt-menu') ?>
   </header>
 
   <main class="stage">
